@@ -3,6 +3,7 @@
   "name": "campusmind",
   "version": "0.1.0",
   "private": true,
+  "description": "CampusMind student assistant platform",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
