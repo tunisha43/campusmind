@@ -1,4 +1,4 @@
-
+```tsx
 "use client";
 
 import Link from "next/link";
@@ -12,7 +12,6 @@ import {
 } from "react";
 import {
   ArrowLeft,
-  BookOpen,
   Bot,
   Copy,
   FileText,
@@ -24,7 +23,6 @@ import {
   UserRound,
   X,
   MessageSquare,
-  PanelLeftClose,
 } from "lucide-react";
 import { createClient } from "../../lib/supabase/client";
 
@@ -54,7 +52,9 @@ type Message = {
 function AIWorkspace() {
   const supabase = useMemo(() => createClient(), []);
   const searchParams = useSearchParams();
+
   const assignmentId = searchParams.get("assignment");
+  const isNewChat = searchParams.get("new") === "1";
 
   const [assignment, setAssignment] = useState<Assignment | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -174,13 +174,17 @@ function AIWorkspace() {
 
         const list = await loadConversations();
 
-        if (!cancelled && list.length > 0) {
+        // A dashboard link containing ?new=1 must open
+        // a blank chat instead of the previous conversation.
+        if (!cancelled && !isNewChat && list.length > 0) {
           await loadConversation(list[0].id);
         }
       } catch (error) {
         console.error("CampusMind initialization error:", error);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
@@ -189,7 +193,7 @@ function AIWorkspace() {
     return () => {
       cancelled = true;
     };
-  }, [assignmentId, supabase]);
+  }, [assignmentId, isNewChat, supabase]);
 
   function startNewChat() {
     setActiveConversation(null);
@@ -268,7 +272,8 @@ function AIWorkspace() {
     try {
       let conversationId = activeConversation;
 
-      // Create a conversation only when the student sends the first message.
+      // Create a conversation only when the student sends
+      // the first message in a fresh chat.
       if (!conversationId) {
         const conversation = await createConversation();
         conversationId = conversation.id;
@@ -591,7 +596,9 @@ Give clear, useful academic assistance. Do not unnecessarily repeat the assignme
 
                     <div className="cm-ai-message-body">
                       <div className="cm-ai-message-name">
-                        {message.role === "assistant" ? "CampusMind AI" : "You"}
+                        {message.role === "assistant"
+                          ? "CampusMind AI"
+                          : "You"}
                       </div>
 
                       <div className="cm-ai-message-text">
@@ -861,3 +868,4 @@ export default function AIPage() {
     </Suspense>
   );
 }
+```
