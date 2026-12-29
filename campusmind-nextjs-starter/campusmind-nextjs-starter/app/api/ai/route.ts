@@ -225,6 +225,7 @@ async function callOpenAI(messages: ChatMessage[], model: string) {
 
 export async function POST(request: Request) {
   let usageId: string | null = null;
+  let activeConversationId: string | null = null;
 
   try {
     const supabase = await createClient();
@@ -272,9 +273,52 @@ export async function POST(request: Request) {
     const provider = providerForTask(task);
     const model = body.model || MODELS[provider];
 
-    // Create a new conversation automatically when needed.
-    let conversationId = body.conversationId;
+    // Use a valid UUID so the same client request can be safely retried.
+    const requestId =
+      typeof body.requestId === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        body.requestId
+      )
+        ? body.requestId
+        : crypto.randomUUID();
+
+    /*
+     * If this exact request has already completed, return its saved answer.
+     * This prevents a network retry from calling the AI provider twice.
+     */
+    const { data: completedRequest, error: completedRequestError } =
+      await supabase
+        .from("ai_messages")
+        .select(
+          "conversation_id, content, provider, model, input_tokens, output_tokens"
+        )
+        .eq("user_id", user.id)
+        .eq("request_id", requestId)
+        .eq("role", "assistant")
+        .maybeSingle();
+
+    if (completedRequestError) throw completedRequestError;
+
+    if (completedRequest) {
+      return NextResponse.json({
+        success: true,
+        message: completedRequest.content,
+        conversationId: completedRequest.conversation_id,
+        task,
+        provider: completedRequest.provider || provider,
+        model: completedRequest.model || model,
+        replayed: true,
+        usage: {
+          inputTokens: completedRequest.input_tokens || 0,
+          outputTokens: completedRequest.output_tokens || 0,
+          creditsCharged: 0,
+        },
+      });
+    }
+
+    // Validate the selected conversation or create one for a new chat.
     let conversationIsNew = false;
+    let conversationId: string | null = body.conversationId || null;
 
     if (conversationId) {
       const { data: conversation, error } = await supabase
@@ -282,7 +326,7 @@ export async function POST(request: Request) {
         .select("id")
         .eq("id", conversationId)
         .eq("user_id", user.id)
-        .single();
+        .maybeSingle();
 
       if (error || !conversation) {
         return NextResponse.json(
@@ -312,14 +356,42 @@ export async function POST(request: Request) {
       conversationIsNew = true;
     }
 
-    // Retrieve the existing conversation history.
-    const { data: previousMessages, error: historyError } =
+    activeConversationId = conversationId;
+
+    // Check whether this request's user message was already saved.
+    const { data: existingUserMessage, error: existingUserMessageError } =
       await supabase
         .from("ai_messages")
-        .select("role, content")
-        .eq("conversation_id", conversationId)
+        .select("id, content")
         .eq("user_id", user.id)
-        .order("created_at", { ascending: true });
+        .eq("conversation_id", conversationId)
+        .eq("request_id", requestId)
+        .eq("role", "user")
+        .maybeSingle();
+
+    if (existingUserMessageError) throw existingUserMessageError;
+
+    if (
+      existingUserMessage &&
+      existingUserMessage.content !== latestUserMessage
+    ) {
+      return NextResponse.json(
+        {
+          error: "REQUEST_ID_CONFLICT",
+          message: "This request ID has already been used for another message.",
+          conversationId,
+        },
+        { status: 409 }
+      );
+    }
+
+    // Load the saved conversation before adding a new message.
+    const { data: previousMessages, error: historyError } = await supabase
+      .from("ai_messages")
+      .select("role, content")
+      .eq("conversation_id", conversationId)
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: true });
 
     if (historyError) throw historyError;
 
@@ -334,25 +406,65 @@ export async function POST(request: Request) {
         content: message.content,
       }));
 
-    // Combine system instructions, saved history, and the new message.
+    /*
+     * Save the student's message BEFORE reserving credits or calling the
+     * provider. A provider or billing failure must not erase the student's
+     * submitted message.
+     */
+    if (!existingUserMessage) {
+      const { error: saveUserError } = await supabase
+        .from("ai_messages")
+        .insert({
+          conversation_id: conversationId,
+          user_id: user.id,
+          role: "user",
+          content: latestUserMessage,
+          request_id: requestId,
+          provider,
+          model,
+          input_tokens: 0,
+          output_tokens: 0,
+        });
+
+      if (saveUserError) {
+        // A concurrent retry may have inserted this same request first.
+        if (saveUserError.code !== "23505") {
+          throw saveUserError;
+        }
+      }
+    }
+
+    // Update the title and activity timestamp as soon as the user message is saved.
+    const conversationUpdate: {
+      updated_at: string;
+      title?: string;
+    } = {
+      updated_at: new Date().toISOString(),
+    };
+
+    if (conversationIsNew || history.length === 0) {
+      conversationUpdate.title = makeConversationTitle(latestUserMessage);
+    }
+
+    const { error: updateError } = await supabase
+      .from("ai_conversations")
+      .update(conversationUpdate)
+      .eq("id", conversationId)
+      .eq("user_id", user.id);
+
+    if (updateError) throw updateError;
+
+    // Include the current user message exactly once in the provider context.
     const messages: ChatMessage[] = [
       ...systemMessages,
       ...history,
-      {
-        role: "user",
-        content: latestUserMessage,
-      },
+      ...(existingUserMessage
+        ? []
+        : [{ role: "user" as const, content: latestUserMessage }]),
     ];
 
-    const requestId = body.requestId || crypto.randomUUID();
-
-    // Reserve CampusMind credits before calling the AI provider.
-    const reservation = await reserveAICredits(
-      task,
-      model,
-      requestId
-    );
-
+    // Reserve CampusMind credits only after the user's message is safely saved.
+    const reservation = await reserveAICredits(task, model, requestId);
     usageId = reservation.usageId;
 
     let result;
@@ -376,56 +488,24 @@ export async function POST(request: Request) {
       result.providerCost
     );
 
-    // Save both messages together.
-    const { error: saveError } = await supabase
+    // Save the assistant response separately, only after a successful reply.
+    const { error: saveAssistantError } = await supabase
       .from("ai_messages")
-      .insert([
-        {
-          conversation_id: conversationId,
-          user_id: user.id,
-          role: "user",
-          content: latestUserMessage,
-          provider,
-          model,
-          input_tokens: 0,
-          output_tokens: 0,
-        },
-        {
-          conversation_id: conversationId,
-          user_id: user.id,
-          role: "assistant",
-          content: result.content,
-          provider,
-          model,
-          input_tokens: result.inputTokens,
-          output_tokens: result.outputTokens,
-        },
-      ]);
+      .insert({
+        conversation_id: conversationId,
+        user_id: user.id,
+        role: "assistant",
+        content: result.content,
+        request_id: requestId,
+        provider,
+        model,
+        input_tokens: result.inputTokens,
+        output_tokens: result.outputTokens,
+      });
 
-    if (saveError) throw saveError;
+    if (saveAssistantError) throw saveAssistantError;
 
-    // Update the conversation title and activity timestamp.
-    const conversationUpdate: {
-      updated_at: string;
-      title?: string;
-    } = {
-      updated_at: new Date().toISOString(),
-    };
-
-    if (conversationIsNew || history.length === 0) {
-      conversationUpdate.title =
-        makeConversationTitle(latestUserMessage);
-    }
-
-    const { error: updateError } = await supabase
-      .from("ai_conversations")
-      .update(conversationUpdate)
-      .eq("id", conversationId)
-      .eq("user_id", user.id);
-
-    if (updateError) throw updateError;
-
-    // Finalize the AI credit usage.
+    // Finalize the credit usage after the response has been persisted.
     await finalizeAIUsage({
       usageId,
       inputTokens: result.inputTokens,
@@ -456,9 +536,7 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     const message =
-      error instanceof Error
-        ? error.message
-        : "AI request failed";
+      error instanceof Error ? error.message : "AI request failed";
 
     if (usageId) {
       try {
@@ -475,6 +553,7 @@ export async function POST(request: Request) {
         {
           error: "INSUFFICIENT_AI_CREDITS",
           message: "You don't have enough CampusMind AI credits.",
+          conversationId: activeConversationId,
         },
         { status: 402 }
       );
@@ -496,6 +575,7 @@ export async function POST(request: Request) {
       {
         error: "AI_REQUEST_FAILED",
         message: "CampusMind AI could not complete your request.",
+        conversationId: activeConversationId,
       },
       { status: 500 }
     );
