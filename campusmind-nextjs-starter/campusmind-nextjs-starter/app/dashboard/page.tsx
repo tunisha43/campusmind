@@ -21,7 +21,7 @@ const quickTools = [
 ];
 
 export default function DashboardPage() {
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
   const [name, setName] = useState("Student");
   const [academic, setAcademic] = useState<AcademicProfile | null>(null);
   const [university, setUniversity] = useState<University | null>(null);
@@ -30,28 +30,41 @@ export default function DashboardPage() {
 
   useEffect(() => {
     let mounted = true;
+
     async function loadDashboard() {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { window.location.href = "/login"; return; }
+
+      if (!user) {
+        window.location.href = "/login";
+        return;
+      }
 
       const [profileResult, academicResult] = await Promise.all([
         supabase.from("profiles").select("full_name, matric_number, university_id").eq("id", user.id).single(),
         supabase.from("academic_profiles").select("faculty, department, level, semester").eq("user_id", user.id).eq("is_current", true).maybeSingle(),
       ]);
+
       if (!mounted) return;
 
       if (profileResult.data) {
         if (profileResult.data.full_name) setName(profileResult.data.full_name);
+
         if (profileResult.data.university_id) {
           const { data } = await supabase.from("universities").select("name").eq("id", profileResult.data.university_id).single();
+
           if (mounted && data) setUniversity(data);
         }
       }
+
       if (academicResult.data) setAcademic(academicResult.data);
       setLoading(false);
     }
+
     loadDashboard();
-    return () => { mounted = false; };
+
+    return () => {
+      mounted = false;
+    };
   }, [supabase]);
 
   async function logout() {
@@ -113,13 +126,13 @@ export default function DashboardPage() {
             <div>
               <p className="cm-eyebrow">STUDENT WORKSPACE</p>
               <h1>Good morning, {loading ? "Student" : firstName} <span className="cm-wave">👋</span></h1>
-              <p className="cm-subtitle">Let&apos;s make your academic work a little easier today.</p>
+              <p className="cm-subtitle">Let's make your academic work a little easier today.</p>
               <div className="cm-student-meta">
                 {university?.name && <span><GraduationCap size={14} />{university.name}</span>}
                 {schoolLine && <span><BookOpen size={14} />{schoolLine}</span>}
               </div>
             </div>
-            <Link href="/ai" className="cm-ai-header-button"><Sparkles size={16} />Ask CampusMind</Link>
+            <Link href="/ai?new=1" className="cm-ai-header-button"><Sparkles size={16} />Ask CampusMind</Link>
           </section>
 
           <section className="cm-ai-card">
@@ -129,19 +142,23 @@ export default function DashboardPage() {
               <h2>What are you working on?</h2>
               <p>Ask a question, explain a topic, improve your writing, or get help starting an academic task.</p>
             </div>
-            <Link href="/ai" className="cm-ai-action">Start with AI <ArrowRight size={16} /></Link>
+            <Link href="/ai?new=1" className="cm-ai-action">Start with AI <ArrowRight size={16} /></Link>
           </section>
 
           <section className="cm-section">
-            <div className="cm-section-heading"><div><p className="cm-section-kicker">QUICK TOOLS</p><h2>What do you need help with?</h2></div></div>
+            <div className="cm-section-heading">
+              <div><p className="cm-section-kicker">QUICK TOOLS</p><h2>What do you need help with?</h2></div>
+            </div>
             <div className="cm-tools-grid">
               {quickTools.map((tool) => {
                 const Icon = tool.icon;
-                return <Link href={tool.href} className={`cm-tool-card ${tool.className}`} key={tool.title}>
-                  <div className="cm-tool-icon"><Icon size={21} /></div>
-                  <div className="cm-tool-copy"><h3>{tool.title}</h3><p>{tool.description}</p></div>
-                  <ChevronRight className="cm-tool-arrow" size={18} />
-                </Link>;
+                return (
+                  <Link href={tool.href} className={`cm-tool-card ${tool.className}`} key={tool.title}>
+                    <div className="cm-tool-icon"><Icon size={21} /></div>
+                    <div className="cm-tool-copy"><h3>{tool.title}</h3><p>{tool.description}</p></div>
+                    <ChevronRight className="cm-tool-arrow" size={18} />
+                  </Link>
+                );
               })}
             </div>
           </section>
@@ -171,7 +188,7 @@ export default function DashboardPage() {
 
           <section className="cm-template-banner">
             <div className="cm-template-icon"><Sparkles size={22} /></div>
-            <div><span className="cm-section-kicker">CAMPUSMIND TEMPLATES</span><h2>Don&apos;t start from a blank page.</h2><p>Use ready-made academic templates for assignments, projects and presentations.</p></div>
+            <div><span className="cm-section-kicker">CAMPUSMIND TEMPLATES</span><h2>Don't start from a blank page.</h2><p>Use ready-made academic templates for assignments, projects and presentations.</p></div>
             <Link href="/templates">Explore templates <ArrowRight size={15} /></Link>
           </section>
 
