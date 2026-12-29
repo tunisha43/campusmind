@@ -672,7 +672,7 @@ function AIWorkspace() {
         </main>
       </div>
 
-      <style jsx global>{`
+      <style jsx global>{
         .cm-ai-layout {
           position: relative;
         }
