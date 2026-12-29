@@ -16,13 +16,13 @@ import {
   Copy,
   FileText,
   Menu,
+  MessageSquare,
   Plus,
   Send,
   Sparkles,
   Trash2,
   UserRound,
   X,
-  MessageSquare,
 } from "lucide-react";
 import { createClient } from "../../lib/supabase/client";
 
@@ -58,9 +58,9 @@ function AIWorkspace() {
 
   const [assignment, setAssignment] = useState<Assignment | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [activeConversation, setActiveConversation] =
-    useState<string | null>(null);
-
+  const [activeConversation, setActiveConversation] = useState<string | null>(
+    null
+  );
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
 
@@ -98,8 +98,9 @@ function AIWorkspace() {
       throw new Error(data?.error || "Could not load conversations.");
     }
 
-    setConversations(data.conversations || []);
-    return data.conversations || [];
+    const list = data.conversations || [];
+    setConversations(list);
+    return list as Conversation[];
   }
 
   async function loadConversation(id: string) {
@@ -108,10 +109,11 @@ function AIWorkspace() {
     setSidebarOpen(false);
 
     try {
-      const response = await fetch(
-        `/api/ai/conversations/${encodeURIComponent(id)}`,
-        { cache: "no-store" }
-      );
+      const url = "/api/ai/conversations/" + encodeURIComponent(id);
+
+      const response = await fetch(url, {
+        cache: "no-store",
+      });
 
       const data = await response.json();
 
@@ -119,24 +121,24 @@ function AIWorkspace() {
         throw new Error(data?.error || "Could not load this conversation.");
       }
 
-      setMessages(
-        (data.messages || [])
-          .filter(
-            (message: { role: string; content: string }) =>
-              message.role === "user" || message.role === "assistant"
-          )
-          .map(
-            (message: {
-              id: string;
-              role: "user" | "assistant";
-              content: string;
-            }) => ({
-              id: message.id,
-              role: message.role,
-              content: message.content,
-            })
-          )
-      );
+      const loadedMessages = (data.messages || [])
+        .filter(
+          (message: { role: string; content: string }) =>
+            message.role === "user" || message.role === "assistant"
+        )
+        .map(
+          (message: {
+            id: string;
+            role: "user" | "assistant";
+            content: string;
+          }) => ({
+            id: message.id,
+            role: message.role,
+            content: message.content,
+          })
+        );
+
+      setMessages(loadedMessages);
     } catch (error) {
       console.error("Load conversation error:", error);
       setMessages([]);
@@ -174,8 +176,7 @@ function AIWorkspace() {
 
         const list = await loadConversations();
 
-        // A dashboard link containing ?new=1 must open
-        // a blank chat instead of the previous conversation.
+        // Dashboard links containing ?new=1 must open a blank chat.
         if (!cancelled && !isNewChat && list.length > 0) {
           await loadConversation(list[0].id);
         }
@@ -210,10 +211,11 @@ function AIWorkspace() {
     if (!confirmed) return;
 
     try {
-      const response = await fetch(
-        `/api/ai/conversations/${encodeURIComponent(id)}`,
-        { method: "DELETE" }
-      );
+      const url = "/api/ai/conversations/" + encodeURIComponent(id);
+
+      const response = await fetch(url, {
+        method: "DELETE",
+      });
 
       const data = await response.json();
 
@@ -237,7 +239,9 @@ function AIWorkspace() {
   async function createConversation() {
     const response = await fetch("/api/ai/conversations", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({
         feature: assignment ? "assignment" : "general",
         title: "New conversation",
@@ -262,7 +266,7 @@ function AIWorkspace() {
     setSending(true);
 
     const userMessage: Message = {
-      id: `local-${Date.now()}`,
+      id: "local-" + Date.now(),
       role: "user",
       content: message,
     };
@@ -272,8 +276,6 @@ function AIWorkspace() {
     try {
       let conversationId = activeConversation;
 
-      // Create a conversation only when the student sends
-      // the first message in a fresh chat.
       if (!conversationId) {
         const conversation = await createConversation();
         conversationId = conversation.id;
@@ -281,33 +283,38 @@ function AIWorkspace() {
       }
 
       const assignmentContext = assignment
-        ? `The student is currently working on an assignment titled "${assignment.title}".
-
-Assignment instructions:
-${assignment.instructions || "No instructions provided."}
-
-Existing assignment content:
-${assignment.content || "No content written yet."}
-
-Use this context whenever it is relevant to the student's question.`
+        ? [
+            'The student is currently working on an assignment titled "' +
+              assignment.title +
+              '".',
+            "",
+            "Assignment instructions:",
+            assignment.instructions || "No instructions provided.",
+            "",
+            "Existing assignment content:",
+            assignment.content || "No content written yet.",
+            "",
+            "Use this context whenever it is relevant to the student's question.",
+          ].join("\n")
         : "";
 
       const systemMessages = assignmentContext
         ? [
             {
               role: "system",
-              content: `You are CampusMind AI, an academic assistant helping a university student.
-
-${assignmentContext}
-
-Give clear, useful academic assistance. Do not unnecessarily repeat the assignment information.`,
+              content:
+                "You are CampusMind AI, an academic assistant helping a university student.\n\n" +
+                assignmentContext +
+                "\n\nGive clear, useful academic assistance. Do not unnecessarily repeat the assignment information.",
             },
           ]
         : [];
 
       const response = await fetch("/api/ai", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({
           task: assignment ? "assignment" : "general",
           message,
@@ -338,7 +345,7 @@ Give clear, useful academic assistance. Do not unnecessarily repeat the assignme
       setMessages((previous) => [
         ...previous,
         {
-          id: `local-${Date.now()}-assistant`,
+          id: "local-" + Date.now() + "-assistant",
           role: "assistant",
           content: data.message || "No response was returned.",
         },
@@ -355,7 +362,7 @@ Give clear, useful academic assistance. Do not unnecessarily repeat the assignme
       setMessages((previous) => [
         ...previous,
         {
-          id: `error-${Date.now()}`,
+          id: "error-" + Date.now(),
           role: "assistant",
           content:
             error instanceof Error
@@ -364,8 +371,6 @@ Give clear, useful academic assistance. Do not unnecessarily repeat the assignme
         },
       ]);
 
-      // Refresh history in case the server saved the conversation
-      // before a network error occurred.
       try {
         await loadConversations();
       } catch {
@@ -413,7 +418,7 @@ Give clear, useful academic assistance. Do not unnecessarily repeat the assignme
   }
 
   return (
-    <div className={`cm-ai-page ${sidebarOpen ? "menu-open" : ""}`}>
+    <div className={"cm-ai-page " + (sidebarOpen ? "menu-open" : "")}>
       <header className="cm-ai-topbar">
         <div className="cm-ai-top-left">
           <button
@@ -487,9 +492,10 @@ Give clear, useful academic assistance. Do not unnecessarily repeat the assignme
               conversations.map((conversation) => (
                 <div
                   key={conversation.id}
-                  className={`cm-ai-history-item ${
-                    activeConversation === conversation.id ? "selected" : ""
-                  }`}
+                  className={
+                    "cm-ai-history-item " +
+                    (activeConversation === conversation.id ? "selected" : "")
+                  }
                 >
                   <button
                     className="cm-ai-history-select"
@@ -522,7 +528,7 @@ Give clear, useful academic assistance. Do not unnecessarily repeat the assignme
                 <FileText size={15} />
                 <span>{assignment.title}</span>
               </div>
-              <Link href={`/assignments/${assignment.id}`}>
+              <Link href={"/assignments/" + assignment.id}>
                 Open assignment
               </Link>
             </div>
@@ -580,12 +586,13 @@ Give clear, useful academic assistance. Do not unnecessarily repeat the assignme
                 {messages.map((message) => (
                   <div
                     key={message.id}
-                    className={`cm-ai-message-row ${message.role}`}
+                    className={"cm-ai-message-row " + message.role}
                   >
                     <div
-                      className={`cm-ai-avatar ${
-                        message.role === "assistant" ? "ai" : "user"
-                      }`}
+                      className={
+                        "cm-ai-avatar " +
+                        (message.role === "assistant" ? "ai" : "user")
+                      }
                     >
                       {message.role === "assistant" ? (
                         <Sparkles size={15} />
@@ -596,9 +603,7 @@ Give clear, useful academic assistance. Do not unnecessarily repeat the assignme
 
                     <div className="cm-ai-message-body">
                       <div className="cm-ai-message-name">
-                        {message.role === "assistant"
-                          ? "CampusMind AI"
-                          : "You"}
+                        {message.role === "assistant" ? "CampusMind AI" : "You"}
                       </div>
 
                       <div className="cm-ai-message-text">
