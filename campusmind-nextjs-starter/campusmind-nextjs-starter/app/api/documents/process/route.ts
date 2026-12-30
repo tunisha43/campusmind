@@ -1,7 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { PDFParse } from "pdf-parse";
+import { DOMMatrix, ImageData, Path2D } from "@napi-rs/canvas";
 
 export const runtime = "nodejs";
 
@@ -17,11 +17,9 @@ function splitTextIntoChunks(text: string): string[] {
   while (start < text.length) {
     let end = Math.min(start + MAX_CHUNK_SIZE, text.length);
 
-    // Prefer splitting at a paragraph or line boundary.
     if (end < text.length) {
       const paragraphBreak = text.lastIndexOf("\n\n", end);
       const lineBreak = text.lastIndexOf("\n", end);
-
       const bestBreak = Math.max(paragraphBreak, lineBreak);
 
       if (bestBreak > start + MAX_CHUNK_SIZE * 0.6) {
@@ -31,9 +29,7 @@ function splitTextIntoChunks(text: string): string[] {
 
     const chunk = text.slice(start, end).trim();
 
-    if (chunk) {
-      chunks.push(chunk);
-    }
+    if (chunk) chunks.push(chunk);
 
     if (end >= text.length) break;
 
@@ -45,11 +41,10 @@ function splitTextIntoChunks(text: string): string[] {
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
-
   let documentId: string | null = null;
+  let userId: string | null = null;
 
   try {
-    // 1. Verify the logged-in user.
     const {
       data: { user },
       error: authError,
@@ -62,17 +57,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. Read the document ID.
-    const body = await request.json();
+    userId = user.id;
 
+    const body = await request.json();
     documentId =
       typeof body.documentId === "string" ? body.documentId : null;
 
     if (
       !documentId ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-        documentId
-      )
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(documentId)
     ) {
       return NextResponse.json(
         { error: "A valid document ID is required." },
@@ -80,17 +73,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 3. Retrieve the document belonging to this user.
     const { data: document, error: documentError } = await supabase
       .from("documents")
-      .select("id, file_name, file_path, processing_status")
+      .select("id, file_name, file_path")
       .eq("id", documentId)
       .eq("user_id", user.id)
       .maybeSingle();
 
-    if (documentError) {
-      throw documentError;
-    }
+    if (documentError) throw documentError;
 
     if (!document) {
       return NextResponse.json(
@@ -99,20 +89,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 4. Mark the document as processing.
     const { error: statusError } = await supabase
       .from("documents")
-      .update({
-        processing_status: "processing",
-      })
+      .update({ processing_status: "processing" })
       .eq("id", documentId)
       .eq("user_id", user.id);
 
-    if (statusError) {
-      throw statusError;
-    }
+    if (statusError) throw statusError;
 
-    // 5. Download the PDF from private Supabase Storage.
     const { data: fileData, error: downloadError } = await supabase.storage
       .from(BUCKET_NAME)
       .download(document.file_path);
@@ -123,11 +107,17 @@ export async function POST(request: NextRequest) {
 
     const pdfBuffer = new Uint8Array(await fileData.arrayBuffer());
 
-    // 6. Extract text from the PDF.
-    const parser = new PDFParse({
-      data: pdfBuffer,
+    // Register server-compatible browser graphics APIs before loading pdf-parse.
+    Object.assign(globalThis, {
+      DOMMatrix,
+      ImageData,
+      Path2D,
     });
 
+    // Import only after the required APIs have been registered.
+    const { PDFParse } = await import("pdf-parse");
+
+    const parser = new PDFParse({ data: pdfBuffer });
     let extractedText = "";
 
     try {
@@ -137,20 +127,16 @@ export async function POST(request: NextRequest) {
       await parser.destroy();
     }
 
-    // 7. Clean extracted text.
     extractedText = extractedText
       .replace(/\r\n/g, "\n")
       .replace(/[ \t]+\n/g, "\n")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
 
-    // 8. Detect PDFs that contain no extractable text.
     if (!extractedText || extractedText.length < 20) {
       await supabase
         .from("documents")
-        .update({
-          processing_status: "needs_ocr",
-        })
+        .update({ processing_status: "needs_ocr" })
         .eq("id", documentId)
         .eq("user_id", user.id);
 
@@ -164,24 +150,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 9. Split the extracted text into manageable chunks.
     const chunks = splitTextIntoChunks(extractedText);
 
     if (chunks.length === 0) {
       throw new Error("TEXT_CHUNKING_FAILED");
     }
 
-    // 10. Remove previous chunks if this document is being reprocessed.
     const { error: deleteError } = await supabase
       .from("document_chunks")
       .delete()
       .eq("document_id", documentId);
 
-    if (deleteError) {
-      throw deleteError;
-    }
+    if (deleteError) throw deleteError;
 
-    // 11. Save chunks in batches.
     for (let i = 0; i < chunks.length; i += INSERT_BATCH_SIZE) {
       const batch = chunks.slice(i, i + INSERT_BATCH_SIZE);
 
@@ -195,23 +176,16 @@ export async function POST(request: NextRequest) {
         .from("document_chunks")
         .insert(rows);
 
-      if (insertError) {
-        throw insertError;
-      }
+      if (insertError) throw insertError;
     }
 
-    // 12. Mark processing as complete.
     const { error: completionError } = await supabase
       .from("documents")
-      .update({
-        processing_status: "completed",
-      })
+      .update({ processing_status: "completed" })
       .eq("id", documentId)
       .eq("user_id", user.id);
 
-    if (completionError) {
-      throw completionError;
-    }
+    if (completionError) throw completionError;
 
     return NextResponse.json({
       success: true,
@@ -224,8 +198,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("PDF processing error:", error);
 
-    // Remove incomplete chunks if processing failed.
-    if (documentId) {
+    if (documentId && userId) {
       await supabase
         .from("document_chunks")
         .delete()
@@ -233,14 +206,13 @@ export async function POST(request: NextRequest) {
 
       await supabase
         .from("documents")
-        .update({
-          processing_status: "failed",
-        })
-        .eq("id", documentId);
+        .update({ processing_status: "failed" })
+        .eq("id", documentId)
+        .eq("user_id", userId);
     }
 
     const message =
-      error instanceof Error ? error.message : "Unknown processing error";
+      error instanceof Error ? error.message : "Unknown error";
 
     return NextResponse.json(
       {
