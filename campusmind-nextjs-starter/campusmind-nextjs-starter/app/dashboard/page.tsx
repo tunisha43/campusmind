@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -9,8 +10,13 @@ import {
 import { useEffect, useState } from "react";
 import { createClient } from "../../lib/supabase/client";
 
-type Profile = { full_name: string | null; matric_number: string | null; university_id: string | null };
-type AcademicProfile = { faculty: string | null; department: string | null; level: string | null; semester: string | null };
+type AcademicProfile = {
+  faculty: string | null;
+  department: string | null;
+  level: string | null;
+  semester: string | null;
+};
+
 type University = { name: string };
 
 const quickTools = [
@@ -47,10 +53,16 @@ export default function DashboardPage() {
       if (!mounted) return;
 
       if (profileResult.data) {
-        if (profileResult.data.full_name) setName(profileResult.data.full_name);
+        if (profileResult.data.full_name) {
+          setName(profileResult.data.full_name);
+        }
 
         if (profileResult.data.university_id) {
-          const { data } = await supabase.from("universities").select("name").eq("id", profileResult.data.university_id).single();
+          const { data } = await supabase
+            .from("universities")
+            .select("name")
+            .eq("id", profileResult.data.university_id)
+            .single();
 
           if (mounted && data) setUniversity(data);
         }
@@ -83,7 +95,9 @@ export default function DashboardPage() {
             <span className="cm-brand-mark"><GraduationCap size={20} /></span>
             <span>Campus<span>Mind</span></span>
           </Link>
-          <button className="cm-close-menu" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X size={21} /></button>
+          <button className="cm-close-menu" onClick={() => setMenuOpen(false)} aria-label="Close menu">
+            <X size={21} />
+          </button>
         </div>
 
         <nav className="cm-nav">
@@ -93,6 +107,7 @@ export default function DashboardPage() {
           <Link href="/projects" className="cm-nav-item"><ClipboardList size={18} /><span>Projects</span></Link>
           <Link href="/study" className="cm-nav-item"><BookOpen size={18} /><span>Study</span></Link>
           <Link href="/powerpoint" className="cm-nav-item"><Presentation size={18} /><span>PowerPoint</span></Link>
+          <Link href="/documents" className="cm-nav-item"><FileText size={18} /><span>PDF Studio</span></Link>
 
           <p className="cm-nav-label cm-nav-label-spaced">Account</p>
           <Link href="/profile" className="cm-nav-item"><UserRound size={18} /><span>Profile</span></Link>
@@ -100,15 +115,21 @@ export default function DashboardPage() {
         </nav>
 
         <div className="cm-sidebar-bottom">
-          <button className="cm-logout" onClick={logout}><LogOut size={17} /><span>Log out</span></button>
+          <button className="cm-logout" onClick={logout}>
+            <LogOut size={17} /><span>Log out</span>
+          </button>
         </div>
       </aside>
 
-      {menuOpen && <button className="cm-mobile-overlay" onClick={() => setMenuOpen(false)} aria-label="Close navigation" />}
+      {menuOpen && (
+        <button className="cm-mobile-overlay" onClick={() => setMenuOpen(false)} aria-label="Close navigation" />
+      )}
 
       <main className="cm-main">
         <header className="cm-topbar">
-          <button className="cm-menu-button" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu size={22} /></button>
+          <button className="cm-menu-button" onClick={() => setMenuOpen(true)} aria-label="Open menu">
+            <Menu size={22} />
+          </button>
           <div className="cm-mobile-brand">
             <Link href="/" className="cm-brand">
               <span className="cm-brand-mark"><GraduationCap size={18} /></span>
@@ -116,8 +137,12 @@ export default function DashboardPage() {
             </Link>
           </div>
           <div className="cm-topbar-actions">
-            <button className="cm-icon-button" aria-label="Notifications"><Bell size={19} /><span className="cm-notification-dot" /></button>
-            <Link href="/profile" className="cm-avatar" aria-label="Profile">{firstName.charAt(0).toUpperCase()}</Link>
+            <button className="cm-icon-button" aria-label="Notifications">
+              <Bell size={19} /><span className="cm-notification-dot" />
+            </button>
+            <Link href="/profile" className="cm-avatar" aria-label="Profile">
+              {firstName.charAt(0).toUpperCase()}
+            </Link>
           </div>
         </header>
 
@@ -132,7 +157,9 @@ export default function DashboardPage() {
                 {schoolLine && <span><BookOpen size={14} />{schoolLine}</span>}
               </div>
             </div>
-            <Link href="/ai?new=1" className="cm-ai-header-button"><Sparkles size={16} />Ask CampusMind</Link>
+            <Link href="/ai?new=1" className="cm-ai-header-button">
+              <Sparkles size={16} />Ask CampusMind
+            </Link>
           </section>
 
           <section className="cm-ai-card">
@@ -142,12 +169,17 @@ export default function DashboardPage() {
               <h2>What are you working on?</h2>
               <p>Ask a question, explain a topic, improve your writing, or get help starting an academic task.</p>
             </div>
-            <Link href="/ai?new=1" className="cm-ai-action">Start with AI <ArrowRight size={16} /></Link>
+            <Link href="/ai?new=1" className="cm-ai-action">
+              Start with AI <ArrowRight size={16} />
+            </Link>
           </section>
 
           <section className="cm-section">
             <div className="cm-section-heading">
-              <div><p className="cm-section-kicker">QUICK TOOLS</p><h2>What do you need help with?</h2></div>
+              <div>
+                <p className="cm-section-kicker">QUICK TOOLS</p>
+                <h2>What do you need help with?</h2>
+              </div>
             </div>
             <div className="cm-tools-grid">
               {quickTools.map((tool) => {
@@ -155,7 +187,10 @@ export default function DashboardPage() {
                 return (
                   <Link href={tool.href} className={`cm-tool-card ${tool.className}`} key={tool.title}>
                     <div className="cm-tool-icon"><Icon size={21} /></div>
-                    <div className="cm-tool-copy"><h3>{tool.title}</h3><p>{tool.description}</p></div>
+                    <div className="cm-tool-copy">
+                      <h3>{tool.title}</h3>
+                      <p>{tool.description}</p>
+                    </div>
                     <ChevronRight className="cm-tool-arrow" size={18} />
                   </Link>
                 );
@@ -166,7 +201,10 @@ export default function DashboardPage() {
           <div className="cm-lower-grid">
             <section className="cm-panel">
               <div className="cm-panel-heading">
-                <div><p className="cm-section-kicker">YOUR WORK</p><h2>Upcoming</h2></div>
+                <div>
+                  <p className="cm-section-kicker">YOUR WORK</p>
+                  <h2>Upcoming</h2>
+                </div>
                 <Link href="/assignments">View all <ArrowRight size={14} /></Link>
               </div>
               <div className="cm-empty">
@@ -182,18 +220,23 @@ export default function DashboardPage() {
               <p className="cm-section-kicker">STUDY SMARTER</p>
               <h2>Turn your materials into something you can study.</h2>
               <p>Upload notes or a PDF, then use CampusMind to create summaries, questions and revision material.</p>
-              <Link href="/study">Start studying <ArrowRight size={15} /></Link>
+              <Link href="/documents">Open PDF Studio <ArrowRight size={15} /></Link>
             </section>
           </div>
 
           <section className="cm-template-banner">
             <div className="cm-template-icon"><Sparkles size={22} /></div>
-            <div><span className="cm-section-kicker">CAMPUSMIND TEMPLATES</span><h2>Don't start from a blank page.</h2><p>Use ready-made academic templates for assignments, projects and presentations.</p></div>
+            <div>
+              <span className="cm-section-kicker">CAMPUSMIND TEMPLATES</span>
+              <h2>Don't start from a blank page.</h2>
+              <p>Use ready-made academic templates for assignments, projects and presentations.</p>
+            </div>
             <Link href="/templates">Explore templates <ArrowRight size={15} /></Link>
           </section>
 
           <footer className="cm-dashboard-footer">
-            <span>CampusMind</span><span>Built for students, wherever they study.</span>
+            <span>CampusMind</span>
+            <span>Built for students, wherever they study.</span>
           </footer>
         </div>
       </main>
