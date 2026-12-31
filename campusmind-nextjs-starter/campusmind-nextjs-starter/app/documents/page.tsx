@@ -193,6 +193,22 @@ export default function Page() {
           </div>
         </div>
 
+          <div style={{ marginBottom: "18px" }}>
+          <Link
+            href="/documents/library"
+            className="cm-secondary-button"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "8px",
+              textDecoration: "none",
+            }}
+          >
+            <FolderOpen size={16} />
+            Open Document Library
+          </Link>
+        </div>
+        
         <input
           ref={inputRef}
           type="file"
