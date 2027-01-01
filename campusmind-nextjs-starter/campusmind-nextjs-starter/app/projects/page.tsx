@@ -293,7 +293,7 @@ export default function ProjectsPage() {
                   <span className={`cm-status status-${project.status}`}>
                     {project.status.replace("_", " ")}
                   </span>
-                </div>
+                </a>
               ))
             )}
           </div>
