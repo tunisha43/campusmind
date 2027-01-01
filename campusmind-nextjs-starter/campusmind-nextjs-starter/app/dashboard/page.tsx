@@ -23,7 +23,7 @@ const quickTools = [
   { title: "Assignment", description: "Write or improve an assignment", href: "/assignments/new", icon: FileText, className: "tool-red" },
   { title: "Study", description: "Prepare for a test or exam", href: "/study", icon: BookOpen, className: "tool-green" },
   { title: "PowerPoint", description: "Turn your topic into slides", href: "/powerpoint", icon: Presentation, className: "tool-orange" },
-  { title: "Project", description: "Plan and write your project", href: "/projects/new", icon: ClipboardList, className: "tool-purple" },
+  { title: "Project", description: "Plan and write your project", href: "/projects", icon: ClipboardList, className: "tool-purple" },
 ];
 
 export default function DashboardPage() {
