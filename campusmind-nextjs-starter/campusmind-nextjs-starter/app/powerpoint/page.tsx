@@ -14,6 +14,9 @@ import {
   Trash2,
   WandSparkles,
   ShieldCheck,
+  Download,
+  Palette,
+  RotateCcw,
 } from "lucide-react";
 
 type DocumentItem = {
@@ -33,6 +36,123 @@ type PresentationResult = {
   slides: Slide[];
 };
 
+type Theme = {
+  primary: string;
+  secondary: string;
+  accent: string;
+  background: string;
+  text: string;
+};
+
+type ThemePreset = {
+  name: string;
+  description: string;
+  colors: Theme;
+};
+
+const DEFAULT_THEME: Theme = {
+  primary: "941B22",
+  secondary: "241C19",
+  accent: "D99A32",
+  background: "FFFFFF",
+  text: "413630",
+};
+
+const THEME_PRESETS: ThemePreset[] = [
+  {
+    name: "CampusMind",
+    description: "Red, gold and white",
+    colors: DEFAULT_THEME,
+  },
+  {
+    name: "Academic Blue",
+    description: "Blue, gold and white",
+    colors: {
+      primary: "123B65",
+      secondary: "193047",
+      accent: "D6A33A",
+      background: "FFFFFF",
+      text: "293847",
+    },
+  },
+  {
+    name: "Academic Green",
+    description: "Green, gold and white",
+    colors: {
+      primary: "14543B",
+      secondary: "18382C",
+      accent: "D6AA45",
+      background: "FFFFFF",
+      text: "34483D",
+    },
+  },
+  {
+    name: "Royal Purple",
+    description: "Purple, gold and cream",
+    colors: {
+      primary: "563477",
+      secondary: "30213D",
+      accent: "D7AD54",
+      background: "FFFCF7",
+      text: "41364A",
+    },
+  },
+  {
+    name: "Professional",
+    description: "Charcoal and silver",
+    colors: {
+      primary: "292B35",
+      secondary: "41434C",
+      accent: "9DA5B4",
+      background: "FFFFFF",
+      text: "34363D",
+    },
+  },
+  {
+    name: "Ocean",
+    description: "Teal and navy",
+    colors: {
+      primary: "087E83",
+      secondary: "123C4A",
+      accent: "E2A94B",
+      background: "FFFFFF",
+      text: "30464D",
+    },
+  },
+];
+
+const COLOR_FIELDS: {
+  key: keyof Theme;
+  label: string;
+  description: string;
+}[] = [
+  {
+    key: "primary",
+    label: "Primary colour",
+    description: "Main slide headings and title accents",
+  },
+  {
+    key: "secondary",
+    label: "Secondary colour",
+    description: "Supporting elements and footer",
+  },
+  {
+    key: "accent",
+    label: "Accent colour",
+    description: "Dividers and decorative details",
+  },
+  {
+    key: "background",
+    label: "Background colour",
+    description: "Slide background",
+  },
+  {
+    key: "text",
+    label: "Text colour",
+    description: "Main slide content",
+  },
+];
+
 export default function PowerPointStudioPage() {
   const [mode, setMode] = useState<"topic" | "document">("topic");
   const [presentationType, setPresentationType] = useState("academic");
@@ -43,9 +163,12 @@ export default function PowerPointStudioPage() {
   const [instructions, setInstructions] = useState("");
   const [slideCount, setSlideCount] = useState("12");
   const [contentHandling, setContentHandling] = useState("summarise");
+
+  const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
   const [loadingDocuments, setLoadingDocuments] = useState(true);
   const [loadingText, setLoadingText] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<PresentationResult | null>(null);
   const [editingSlide, setEditingSlide] = useState<number | null>(null);
@@ -80,6 +203,25 @@ export default function PowerPointStudioPage() {
     loadDocuments();
   }, []);
 
+  function updateTheme(key: keyof Theme, value: string) {
+    const cleaned = value.replace("#", "").toUpperCase();
+
+    if (/^[0-9A-F]{6}$/.test(cleaned)) {
+      setTheme((current) => ({
+        ...current,
+        [key]: cleaned,
+      }));
+    }
+  }
+
+  function applyPreset(preset: ThemePreset) {
+    setTheme({ ...preset.colors });
+  }
+
+  function resetTheme() {
+    setTheme({ ...DEFAULT_THEME });
+  }
+
   async function selectDocument(documentId: string) {
     setSelectedDocument(documentId);
     setDocumentText("");
@@ -109,7 +251,7 @@ export default function PowerPointStudioPage() {
 
       if (data.truncated) {
         setError(
-          "This document is long. The available extracted text has been limited to 45,000 characters."
+          "This document is long. Available extracted text has been limited to 45,000 characters."
         );
       }
     } catch (err) {
@@ -130,7 +272,20 @@ export default function PowerPointStudioPage() {
       .replace(/^```(?:json)?\s*/i, "")
       .replace(/\s*```$/, "");
 
-    const parsed = JSON.parse(cleaned);
+    let parsed: Record<string, unknown>;
+
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      const firstBrace = cleaned.indexOf("{");
+      const lastBrace = cleaned.lastIndexOf("}");
+
+      if (firstBrace < 0 || lastBrace <= firstBrace) {
+        throw new Error("The AI did not return valid presentation data.");
+      }
+
+      parsed = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+    }
 
     if (
       !parsed ||
@@ -263,6 +418,7 @@ Prepare the presentation now.
 
       const presentation = extractJSON(data.message);
       setResult(presentation);
+      setEditingSlide(null);
     } catch (err) {
       setError(
         err instanceof Error
@@ -271,6 +427,71 @@ Prepare the presentation now.
       );
     } finally {
       setGenerating(false);
+    }
+  }
+
+  async function exportPresentation() {
+    if (!result || result.slides.length === 0) {
+      setError("Add at least one slide before exporting.");
+      return;
+    }
+
+    setError("");
+    setExporting(true);
+
+    try {
+      const response = await fetch("/api/powerpoint/export", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          title: result.title,
+          slides: result.slides,
+          theme,
+        }),
+      });
+
+      if (!response.ok) {
+        let message = "Unable to export your PowerPoint.";
+
+        try {
+          const data = await response.json();
+          if (data.error) message = data.error;
+        } catch {
+          // Keep the default error message.
+        }
+
+        throw new Error(message);
+      }
+
+      const blob = await response.blob();
+      const downloadUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      const safeName =
+        result.title
+          .replace(/[^a-z0-9-_ ]/gi, "")
+          .trim()
+          .replace(/\s+/g, "-")
+          .slice(0, 80) || "CampusMind-Presentation";
+
+      link.href = downloadUrl;
+      link.download = `${safeName}.pptx`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      URL.revokeObjectURL(downloadUrl);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to download your presentation."
+      );
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -295,6 +516,18 @@ Prepare the presentation now.
     setResult({ ...result, slides: updated });
   }
 
+  function updateSlideNotes(index: number, value: string) {
+    if (!result) return;
+
+    const updated = [...result.slides];
+    updated[index] = {
+      ...updated[index],
+      notes: value,
+    };
+
+    setResult({ ...result, slides: updated });
+  }
+
   function deleteSlide(index: number) {
     if (!result) return;
 
@@ -302,6 +535,8 @@ Prepare the presentation now.
       ...result,
       slides: result.slides.filter((_, i) => i !== index),
     });
+
+    setEditingSlide(null);
   }
 
   function addSlide() {
@@ -318,6 +553,146 @@ Prepare the presentation now.
         },
       ],
     });
+
+    setEditingSlide(result.slides.length);
+  }
+
+  function ThemeEditor() {
+    return (
+      <section className="cm-ppt-theme-section">
+        <div className="cm-ppt-section-heading">
+          <span className="cm-ppt-number">
+            <Palette size={16} />
+          </span>
+          <div>
+            <h2>Presentation colour theme</h2>
+            <p>
+              Use your university or faculty colours, or create your own
+              presentation identity.
+            </p>
+          </div>
+        </div>
+
+        <div className="cm-ppt-presets">
+          {THEME_PRESETS.map((preset) => (
+            <button
+              type="button"
+              key={preset.name}
+              className="cm-ppt-preset"
+              onClick={() => applyPreset(preset)}
+            >
+              <span className="cm-ppt-preset-swatches">
+                <span style={{ background: `#${preset.colors.primary}` }} />
+                <span style={{ background: `#${preset.colors.accent}` }} />
+                <span style={{ background: `#${preset.colors.background}` }} />
+              </span>
+              <strong>{preset.name}</strong>
+              <small>{preset.description}</small>
+            </button>
+          ))}
+        </div>
+
+        <div className="cm-ppt-custom-heading">
+          <strong>Customise your colours</strong>
+          <button type="button" onClick={resetTheme}>
+            <RotateCcw size={13} />
+            Reset
+          </button>
+        </div>
+
+        <div className="cm-ppt-color-grid">
+          {COLOR_FIELDS.map((field) => (
+            <div className="cm-ppt-color-field" key={field.key}>
+              <div className="cm-ppt-color-label">
+                <strong>{field.label}</strong>
+                <small>{field.description}</small>
+              </div>
+
+              <div className="cm-ppt-color-control">
+                <input
+                  type="color"
+                  aria-label={field.label}
+                  value={`#${theme[field.key]}`}
+                  onChange={(event) =>
+                    updateTheme(field.key, event.target.value)
+                  }
+                />
+                <span>#{theme[field.key]}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="cm-ppt-preview-heading">
+          <div>
+            <strong>Live theme preview</strong>
+            <p>See how your colours will look on actual presentation slides.</p>
+          </div>
+          <span>LIVE PREVIEW</span>
+        </div>
+
+        <div className="cm-ppt-preview-grid">
+          <div
+            className="cm-ppt-preview-slide cm-ppt-title-preview"
+            style={{ background: `#${theme.background}` }}
+          >
+            <div
+              className="cm-ppt-preview-band"
+              style={{ background: `#${theme.primary}` }}
+            />
+            <span
+              className="cm-ppt-preview-label"
+              style={{ color: `#${theme.secondary}` }}
+            >
+              CAMPUSMIND PRESENTATION
+            </span>
+            <h3 style={{ color: `#${theme.primary}` }}>
+              Your Presentation Title
+            </h3>
+            <div
+              className="cm-ppt-preview-accent"
+              style={{ background: `#${theme.accent}` }}
+            />
+            <p style={{ color: `#${theme.secondary}` }}>
+              Student name · Department · Institution
+            </p>
+          </div>
+
+          <div
+            className="cm-ppt-preview-slide cm-ppt-content-preview"
+            style={{ background: `#${theme.background}` }}
+          >
+            <div
+              className="cm-ppt-preview-band"
+              style={{ background: `#${theme.primary}` }}
+            />
+            <h3 style={{ color: `#${theme.primary}` }}>
+              Introduction
+            </h3>
+            <div
+              className="cm-ppt-preview-accent"
+              style={{ background: `#${theme.accent}` }}
+            />
+            <ul style={{ color: `#${theme.text}` }}>
+              <li>Background of the study</li>
+              <li>Key research information</li>
+              <li>Important findings and insights</li>
+            </ul>
+            <div
+              className="cm-ppt-preview-footer"
+              style={{ color: `#${theme.secondary}` }}
+            >
+              CampusMind Academic Presentation
+            </div>
+          </div>
+        </div>
+
+        <p className="cm-ppt-theme-help">
+          Your selected theme will be applied to every slide in your exported
+          PowerPoint.
+        </p>
+      </section>
+    );
   }
 
   return (
@@ -341,7 +716,9 @@ Prepare the presentation now.
       <div className="cm-ppt-content">
         <div className="cm-ppt-heading">
           <div>
-            <p className="cm-ppt-kicker">YOUR ACADEMIC PRESENTATION ASSISTANT</p>
+            <p className="cm-ppt-kicker">
+              YOUR ACADEMIC PRESENTATION ASSISTANT
+            </p>
             <h1>PowerPoint Studio</h1>
             <p>
               Turn your ideas, assignments and research projects into
@@ -353,6 +730,8 @@ Prepare the presentation now.
             <Presentation size={35} />
           </div>
         </div>
+
+        <ThemeEditor />
 
         {!result && (
           <section className="cm-ppt-workspace">
@@ -366,7 +745,10 @@ Prepare the presentation now.
 
             <div className="cm-ppt-mode-grid">
               <button
-                className={`cm-ppt-mode-card ${mode === "topic" ? "active" : ""}`}
+                type="button"
+                className={`cm-ppt-mode-card ${
+                  mode === "topic" ? "active" : ""
+                }`}
                 onClick={() => {
                   setMode("topic");
                   setResult(null);
@@ -375,11 +757,16 @@ Prepare the presentation now.
               >
                 <Sparkles size={23} />
                 <strong>Start with a topic</strong>
-                <span>Generate slides from a topic and your instructions.</span>
+                <span>
+                  Generate slides from a topic and your instructions.
+                </span>
               </button>
 
               <button
-                className={`cm-ppt-mode-card ${mode === "document" ? "active" : ""}`}
+                type="button"
+                className={`cm-ppt-mode-card ${
+                  mode === "document" ? "active" : ""
+                }`}
                 onClick={() => {
                   setMode("document");
                   setResult(null);
@@ -388,7 +775,9 @@ Prepare the presentation now.
               >
                 <FileText size={23} />
                 <strong>Use an existing document</strong>
-                <span>Build slides from your uploaded academic documents.</span>
+                <span>
+                  Build slides from your uploaded academic documents.
+                </span>
               </button>
             </div>
 
@@ -406,7 +795,9 @@ Prepare the presentation now.
                 <label>Select a document from your library</label>
                 <select
                   value={selectedDocument}
-                  onChange={(event) => selectDocument(event.target.value)}
+                  onChange={(event) =>
+                    selectDocument(event.target.value)
+                  }
                 >
                   <option value="">Choose an uploaded document</option>
                   {documents.map((document) => (
@@ -417,13 +808,17 @@ Prepare the presentation now.
                 </select>
 
                 {loadingDocuments && (
-                  <p className="cm-ppt-help">Loading your document library...</p>
+                  <p className="cm-ppt-help">
+                    Loading your document library...
+                  </p>
                 )}
 
                 {!loadingDocuments && documents.length === 0 && (
                   <p className="cm-ppt-help">
                     No processed documents found. Upload a PDF in your{" "}
-                    <Link href="/documents/library">Document Library</Link>.
+                    <Link href="/documents/library">
+                      Document Library
+                    </Link>.
                   </p>
                 )}
 
@@ -449,7 +844,9 @@ Prepare the presentation now.
               <span className="cm-ppt-number">02</span>
               <div>
                 <h2>Presentation settings</h2>
-                <p>Choose the format that best fits your academic needs.</p>
+                <p>
+                  Choose the format that best fits your academic needs.
+                </p>
               </div>
             </div>
 
@@ -457,13 +854,19 @@ Prepare the presentation now.
               <label>Presentation type</label>
               <select
                 value={presentationType}
-                onChange={(event) => setPresentationType(event.target.value)}
+                onChange={(event) =>
+                  setPresentationType(event.target.value)
+                }
               >
-                <option value="academic">General academic presentation</option>
+                <option value="academic">
+                  General academic presentation
+                </option>
                 <option value="project_defence">Project defence</option>
                 <option value="seminar">Seminar presentation</option>
                 <option value="research">Research presentation</option>
-                <option value="lecture">Lecture or classroom presentation</option>
+                <option value="lecture">
+                  Lecture or classroom presentation
+                </option>
                 <option value="business">Business presentation</option>
                 <option value="custom">Custom presentation</option>
               </select>
@@ -491,11 +894,17 @@ Prepare the presentation now.
                 <label>Document content treatment</label>
                 <select
                   value={contentHandling}
-                  onChange={(event) => setContentHandling(event.target.value)}
+                  onChange={(event) =>
+                    setContentHandling(event.target.value)
+                  }
                 >
                   <option value="summarise">Summarise content</option>
-                  <option value="extract">Extract important content</option>
-                  <option value="balanced">Mix extraction and summaries</option>
+                  <option value="extract">
+                    Extract important content
+                  </option>
+                  <option value="balanced">
+                    Mix extraction and summaries
+                  </option>
                 </select>
               </div>
             </div>
@@ -513,17 +922,15 @@ Prepare the presentation now.
                 }
               />
               <p className="cm-ppt-help">
-                Tell CampusMind what to include, summarise, extract or leave out.
+                Tell CampusMind what to include, summarise, extract or leave
+                out.
               </p>
             </div>
 
-            {error && (
-              <div className="cm-ppt-error">
-                {error}
-              </div>
-            )}
+            {error && <div className="cm-ppt-error">{error}</div>}
 
             <button
+              type="button"
               className="cm-ppt-generate"
               onClick={generatePresentation}
               disabled={
@@ -561,8 +968,12 @@ Prepare the presentation now.
               </div>
 
               <button
+                type="button"
                 className="cm-ppt-secondary"
-                onClick={() => setResult(null)}
+                onClick={() => {
+                  setResult(null);
+                  setError("");
+                }}
               >
                 Create another
               </button>
@@ -574,6 +985,8 @@ Prepare the presentation now.
               submission or defence. You can edit the content below.
             </div>
 
+            {error && <div className="cm-ppt-error">{error}</div>}
+
             <div className="cm-ppt-slides">
               {result.slides.map((slide, index) => (
                 <article className="cm-ppt-slide" key={index}>
@@ -582,16 +995,20 @@ Prepare the presentation now.
 
                     <div>
                       <button
+                        type="button"
                         onClick={() =>
                           setEditingSlide(
                             editingSlide === index ? null : index
                           )
                         }
                       >
-                        {editingSlide === index ? "Finish editing" : "Edit"}
+                        {editingSlide === index
+                          ? "Finish editing"
+                          : "Edit"}
                       </button>
 
                       <button
+                        type="button"
                         className="cm-ppt-delete"
                         onClick={() => deleteSlide(index)}
                         title="Delete slide"
@@ -619,6 +1036,15 @@ Prepare the presentation now.
                           updateSlideBullets(index, event.target.value)
                         }
                       />
+
+                      <label>Presenter notes</label>
+                      <textarea
+                        rows={4}
+                        value={slide.notes || ""}
+                        onChange={(event) =>
+                          updateSlideNotes(index, event.target.value)
+                        }
+                      />
                     </div>
                   ) : (
                     <div className="cm-ppt-slide-body">
@@ -640,21 +1066,38 @@ Prepare the presentation now.
               ))}
             </div>
 
-            <button className="cm-ppt-add-slide" onClick={addSlide}>
+            <button
+              type="button"
+              className="cm-ppt-add-slide"
+              onClick={addSlide}
+            >
               <Plus size={16} />
               Add slide
             </button>
 
-            <div className="cm-ppt-export-placeholder">
-              <Presentation size={24} />
-              <div>
-                <strong>Your presentation is ready for review.</strong>
-                <p>
-                  The next development step will add PowerPoint file export,
-                  themes and downloadable .pptx files.
-                </p>
-              </div>
-            </div>
+            <button
+              type="button"
+              className="cm-ppt-export"
+              onClick={exportPresentation}
+              disabled={exporting || result.slides.length === 0}
+            >
+              {exporting ? (
+                <>
+                  <LoaderCircle size={18} className="cm-ppt-spin" />
+                  Preparing PowerPoint file...
+                </>
+              ) : (
+                <>
+                  <Download size={18} />
+                  Download PowerPoint (.pptx)
+                </>
+              )}
+            </button>
+
+            <p className="cm-ppt-credit-note">
+              Your selected colour theme and edited slides will be included
+              in the downloaded presentation.
+            </p>
           </section>
         )}
       </div>
@@ -753,9 +1196,11 @@ Prepare the presentation now.
           color: #941b22;
         }
 
+        .cm-ppt-theme-section,
         .cm-ppt-workspace,
         .cm-ppt-results {
           padding: 25px;
+          margin-bottom: 20px;
           border: 1px solid #eadfd9;
           border-radius: 14px;
           background: #fff;
@@ -790,6 +1235,240 @@ Prepare the presentation now.
           margin: 0;
           color: #887d77;
           font-size: 10px;
+          line-height: 1.6;
+        }
+
+        .cm-ppt-presets {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 10px;
+          margin-bottom: 23px;
+        }
+
+        .cm-ppt-preset {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 6px;
+          padding: 12px;
+          border: 1px solid #eadfd9;
+          border-radius: 9px;
+          background: white;
+          text-align: left;
+          cursor: pointer;
+        }
+
+        .cm-ppt-preset:hover {
+          border-color: #941b22;
+          background: #fffafa;
+        }
+
+        .cm-ppt-preset-swatches {
+          display: flex;
+          width: 100%;
+          height: 22px;
+          overflow: hidden;
+          border: 1px solid #e9e1dc;
+          border-radius: 5px;
+        }
+
+        .cm-ppt-preset-swatches span {
+          flex: 1;
+        }
+
+        .cm-ppt-preset strong {
+          color: #302721;
+          font-size: 10px;
+        }
+
+        .cm-ppt-preset small {
+          color: #887d77;
+          font-size: 9px;
+        }
+
+        .cm-ppt-custom-heading {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin: 5px 0 13px;
+        }
+
+        .cm-ppt-custom-heading strong {
+          font-size: 11px;
+        }
+
+        .cm-ppt-custom-heading button {
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          border: 0;
+          background: transparent;
+          color: #941b22;
+          font-size: 10px;
+          cursor: pointer;
+        }
+
+        .cm-ppt-color-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
+
+        .cm-ppt-color-field {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          padding: 11px;
+          border: 1px solid #eee5df;
+          border-radius: 8px;
+        }
+
+        .cm-ppt-color-label {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+
+        .cm-ppt-color-label strong {
+          color: #413630;
+          font-size: 10px;
+        }
+
+        .cm-ppt-color-label small {
+          color: #887d77;
+          font-size: 9px;
+          line-height: 1.4;
+        }
+
+        .cm-ppt-color-control {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-shrink: 0;
+        }
+
+        .cm-ppt-color-control input {
+          width: 30px;
+          height: 30px;
+          padding: 2px;
+          border: 1px solid #e4dcd7;
+          border-radius: 6px;
+          background: white;
+          cursor: pointer;
+        }
+
+        .cm-ppt-color-control span {
+          color: #756b65;
+          font-family: monospace;
+          font-size: 9px;
+        }
+
+        .cm-ppt-preview-heading {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          margin: 24px 0 12px;
+        }
+
+        .cm-ppt-preview-heading strong {
+          font-size: 11px;
+        }
+
+        .cm-ppt-preview-heading p {
+          margin: 5px 0 0;
+          color: #887d77;
+          font-size: 9px;
+          line-height: 1.5;
+        }
+
+        .cm-ppt-preview-heading > span {
+          padding: 5px 8px;
+          border-radius: 5px;
+          background: #f5f0ec;
+          color: #756b65;
+          font-size: 8px;
+          font-weight: 800;
+          letter-spacing: 0.5px;
+          white-space: nowrap;
+        }
+
+        .cm-ppt-preview-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 12px;
+        }
+
+        .cm-ppt-preview-slide {
+          position: relative;
+          min-height: 190px;
+          overflow: hidden;
+          padding: 20px 17px 16px;
+          border: 1px solid #e8dfda;
+          border-radius: 8px;
+          box-shadow: 0 3px 10px rgba(40, 25, 15, 0.05);
+        }
+
+        .cm-ppt-preview-band {
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 6px;
+        }
+
+        .cm-ppt-preview-label {
+          display: block;
+          margin-top: 10px;
+          font-size: 7px;
+          font-weight: 800;
+          letter-spacing: 1px;
+        }
+
+        .cm-ppt-preview-slide h3 {
+          margin: 16px 0 10px;
+          font-size: 17px;
+          line-height: 1.3;
+        }
+
+        .cm-ppt-preview-accent {
+          width: 35px;
+          height: 4px;
+          border-radius: 3px;
+        }
+
+        .cm-ppt-title-preview p {
+          margin-top: 30px;
+          font-size: 8px;
+        }
+
+        .cm-ppt-content-preview h3 {
+          margin-top: 14px;
+        }
+
+        .cm-ppt-content-preview ul {
+          padding-left: 16px;
+          margin-top: 13px;
+          font-size: 9px;
+          line-height: 1.8;
+        }
+
+        .cm-ppt-preview-footer {
+          position: absolute;
+          right: 13px;
+          bottom: 10px;
+          left: 13px;
+          padding-top: 6px;
+          border-top: 1px solid #e8dfda;
+          font-size: 7px;
+        }
+
+        .cm-ppt-theme-help {
+          margin: 12px 0 0;
+          color: #887d77;
+          font-size: 9px;
+          line-height: 1.6;
         }
 
         .cm-ppt-mode-grid {
@@ -908,7 +1587,8 @@ Prepare the presentation now.
           margin: 25px 0;
         }
 
-        .cm-ppt-generate {
+        .cm-ppt-generate,
+        .cm-ppt-export {
           display: flex;
           align-items: center;
           justify-content: center;
@@ -924,7 +1604,13 @@ Prepare the presentation now.
           cursor: pointer;
         }
 
-        .cm-ppt-generate:disabled {
+        .cm-ppt-export {
+          margin-top: 22px;
+          background: #176044;
+        }
+
+        .cm-ppt-generate:disabled,
+        .cm-ppt-export:disabled {
           opacity: 0.55;
           cursor: not-allowed;
         }
@@ -933,6 +1619,7 @@ Prepare the presentation now.
           text-align: center;
           color: #938781;
           font-size: 9px;
+          line-height: 1.6;
           margin-top: 12px;
         }
 
@@ -1089,29 +1776,6 @@ Prepare the presentation now.
           cursor: pointer;
         }
 
-        .cm-ppt-export-placeholder {
-          display: flex;
-          align-items: flex-start;
-          gap: 13px;
-          padding: 18px;
-          margin-top: 22px;
-          border: 1px solid #eadfd9;
-          border-radius: 10px;
-          background: #faf8f6;
-          color: #941b22;
-        }
-
-        .cm-ppt-export-placeholder strong {
-          color: #241c19;
-          font-size: 11px;
-        }
-
-        .cm-ppt-export-placeholder p {
-          color: #81766f;
-          font-size: 10px;
-          line-height: 1.6;
-        }
-
         .cm-ppt-spin {
           animation: cm-ppt-rotate 1s linear infinite;
         }
@@ -1136,14 +1800,21 @@ Prepare the presentation now.
             height: 48px;
           }
 
+          .cm-ppt-theme-section,
           .cm-ppt-workspace,
           .cm-ppt-results {
             padding: 16px;
           }
 
           .cm-ppt-mode-grid,
-          .cm-ppt-two-columns {
+          .cm-ppt-two-columns,
+          .cm-ppt-color-grid,
+          .cm-ppt-preview-grid {
             grid-template-columns: 1fr;
+          }
+
+          .cm-ppt-presets {
+            grid-template-columns: repeat(2, 1fr);
           }
 
           .cm-ppt-result-heading {
