@@ -107,12 +107,10 @@ export async function POST(request: NextRequest) {
     pptx.subject = "Academic Presentation";
     pptx.title = title;
     pptx.company = "CampusMind";
-    pptx.lang = "en-US";
 
     pptx.theme = {
       headFontFace: "Aptos Display",
       bodyFontFace: "Aptos",
-      lang: "en-US",
     };
 
     // CampusMind presentation colours.
@@ -140,7 +138,7 @@ export async function POST(request: NextRequest) {
         bold: true,
         color: RED,
         margin: 0,
-        valign: "mid",
+        valign: "middle",
         breakLine: false,
       });
 
@@ -185,7 +183,7 @@ export async function POST(request: NextRequest) {
             fontSize: bulletCount > 8 ? 14 : 17,
             color: DARK,
             margin: [4, 5, 4, 5],
-            valign: "mid",
+            valign: "middle",
             breakLine: false,
             bullet: {
               indent: 17,
