@@ -188,7 +188,6 @@ export async function POST(request: NextRequest) {
             bullet: {
               indent: 17,
             },
-            hanging: 4,
             paraSpaceAfterPt: 8,
           });
         });
