@@ -658,6 +658,23 @@ export default function DocumentLibraryPage() {
             justify-content: flex-end;
           }
         }
+        .cm-library-study {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 9px 11px;
+          border-radius: 7px;
+          color: #176044;
+          background: #eaf5ed;
+          text-decoration: none;
+          font-size: 10px;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+        
+        .cm-library-study:hover {
+          background: #dcefe2;
+        }
       `}</style>
     </main>
   );
