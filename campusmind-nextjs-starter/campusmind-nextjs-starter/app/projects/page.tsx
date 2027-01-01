@@ -264,7 +264,11 @@ export default function ProjectsPage() {
               </div>
             ) : (
               projects.map((project) => (
-                <div className="cm-assignment-row" key={project.id}>
+                  <a
+                    href={`/projects/${project.id}`}
+                    className="cm-assignment-row"
+                    key={project.id}
+                  >
                   <div className="cm-assignment-icon">📘</div>
 
                   <div className="cm-assignment-main">
