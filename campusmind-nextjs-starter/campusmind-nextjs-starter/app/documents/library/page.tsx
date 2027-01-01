@@ -267,6 +267,15 @@ export default function DocumentLibraryPage() {
                 </div>
 
                 <div className="cm-library-actions">
+                  {document.processing_status === "completed" && (
+                    <Link
+                      href={`/documents/study?documentId=${encodeURIComponent(document.id)}`}
+                      className="cm-library-study"
+                    >
+                      <BookOpen size={15} />
+                      Study with AI
+                    </Link>
+                  )}
                   {document.file_url ? (
                     <a
                       href={document.file_url}
