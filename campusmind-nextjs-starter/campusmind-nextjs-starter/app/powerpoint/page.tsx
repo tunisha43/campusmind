@@ -1,7 +1,6 @@
-
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -49,6 +48,53 @@ type ThemePreset = {
   description: string;
   colors: Theme;
 };
+
+type CoverTemplate =
+  | "academic_classic"
+  | "modern_professional"
+  | "elegant_dark"
+  | "minimal_academic";
+
+type CoverDetails = {
+  presenterName: string;
+  matricNumber: string;
+  institution: string;
+  faculty: string;
+  department: string;
+  supervisor: string;
+  courseCode: string;
+  courseTitle: string;
+  lecturer: string;
+  date: string;
+  conference: string;
+};
+
+const COVER_TEMPLATE_OPTIONS: {
+  id: CoverTemplate;
+  name: string;
+  description: string;
+}[] = [
+  {
+    id: "academic_classic",
+    name: "Academic Classic",
+    description: "Traditional university cover layout",
+  },
+  {
+    id: "modern_professional",
+    name: "Modern Professional",
+    description: "Contemporary split-panel design",
+  },
+  {
+    id: "elegant_dark",
+    name: "Elegant Dark",
+    description: "Formal dark background with gold details",
+  },
+  {
+    id: "minimal_academic",
+    name: "Minimal Academic",
+    description: "Clean and simple academic layout",
+  },
+];
 
 const DEFAULT_THEME: Theme = {
   primary: "941B22",
@@ -165,6 +211,23 @@ export default function PowerPointStudioPage() {
   const [contentHandling, setContentHandling] = useState("summarise");
 
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
+  const [coverTemplate, setCoverTemplate] =
+    useState<CoverTemplate>("academic_classic");
+  const [coverDetails, setCoverDetails] = useState<CoverDetails>({
+    presenterName: "",
+    matricNumber: "",
+    institution: "",
+    faculty: "",
+    department: "",
+    supervisor: "",
+    courseCode: "",
+    courseTitle: "",
+    lecturer: "",
+    date: "",
+    conference: "",
+  });
+  const [logoDataUrl, setLogoDataUrl] = useState("");
+  const [logoFileName, setLogoFileName] = useState("");
   const [loadingDocuments, setLoadingDocuments] = useState(true);
   const [loadingText, setLoadingText] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -220,6 +283,43 @@ export default function PowerPointStudioPage() {
 
   function resetTheme() {
     setTheme({ ...DEFAULT_THEME });
+  }
+
+  function updateCoverDetail(key: keyof CoverDetails, value: string) {
+    setCoverDetails((current) => ({
+      ...current,
+      [key]: value,
+    }));
+  }
+
+  function handleLogoUpload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!["image/png", "image/jpeg"].includes(file.type)) {
+      setError("Please upload a PNG or JPG university logo.");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setError("Your logo must be 2MB or smaller.");
+      event.target.value = "";
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setLogoDataUrl(reader.result);
+        setLogoFileName(file.name);
+        setError("");
+      }
+    };
+    reader.onerror = () => {
+      setError("Unable to read the logo. Please try another image.");
+    };
+    reader.readAsDataURL(file);
   }
 
   async function selectDocument(documentId: string) {
@@ -449,6 +549,10 @@ Prepare the presentation now.
           title: result.title,
           slides: result.slides,
           theme,
+          coverTemplate,
+          coverDetails,
+          logoDataUrl,
+          presentationType,
         }),
       });
 
@@ -732,6 +836,200 @@ Prepare the presentation now.
         </div>
 
         <ThemeEditor />
+
+        <section className="cm-ppt-cover-section">
+          <div className="cm-ppt-section-heading">
+            <span className="cm-ppt-number">
+              <Presentation size={16} />
+            </span>
+            <div>
+              <h2>Academic cover slide</h2>
+              <p>
+                Choose a cover design and add the details that should appear
+                on your first PowerPoint slide.
+              </p>
+            </div>
+          </div>
+
+          <div className="cm-ppt-cover-options">
+            {COVER_TEMPLATE_OPTIONS.map((template) => (
+              <button
+                type="button"
+                key={template.id}
+                className={`cm-ppt-cover-option ${
+                  coverTemplate === template.id ? "active" : ""
+                }`}
+                onClick={() => setCoverTemplate(template.id)}
+              >
+                <span className={`cm-ppt-cover-sample ${template.id}`}>
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                <strong>{template.name}</strong>
+                <small>{template.description}</small>
+              </button>
+            ))}
+          </div>
+
+          <div className="cm-ppt-cover-fields-heading">
+            <strong>Presentation information</strong>
+            <p>Only completed fields will appear on your cover slide.</p>
+          </div>
+
+          <div className="cm-ppt-cover-fields">
+            <div className="cm-ppt-field">
+              <label>Presenter / Student name</label>
+              <input
+                value={coverDetails.presenterName}
+                onChange={(event) => updateCoverDetail("presenterName", event.target.value)}
+                placeholder="Enter your full name"
+              />
+            </div>
+            <div className="cm-ppt-field">
+              <label>Matriculation number</label>
+              <input
+                value={coverDetails.matricNumber}
+                onChange={(event) => updateCoverDetail("matricNumber", event.target.value)}
+                placeholder="Enter your matric number"
+              />
+            </div>
+            <div className="cm-ppt-field">
+              <label>Institution / University</label>
+              <input
+                value={coverDetails.institution}
+                onChange={(event) => updateCoverDetail("institution", event.target.value)}
+                placeholder="Name of institution"
+              />
+            </div>
+            <div className="cm-ppt-field">
+              <label>Faculty</label>
+              <input
+                value={coverDetails.faculty}
+                onChange={(event) => updateCoverDetail("faculty", event.target.value)}
+                placeholder="Faculty name"
+              />
+            </div>
+            <div className="cm-ppt-field">
+              <label>Department</label>
+              <input
+                value={coverDetails.department}
+                onChange={(event) => updateCoverDetail("department", event.target.value)}
+                placeholder="Department name"
+              />
+            </div>
+            <div className="cm-ppt-field">
+              <label>Supervisor</label>
+              <input
+                value={coverDetails.supervisor}
+                onChange={(event) => updateCoverDetail("supervisor", event.target.value)}
+                placeholder="Project supervisor (if applicable)"
+              />
+            </div>
+            <div className="cm-ppt-field">
+              <label>Course code</label>
+              <input
+                value={coverDetails.courseCode}
+                onChange={(event) => updateCoverDetail("courseCode", event.target.value)}
+                placeholder="e.g. CSC 401"
+              />
+            </div>
+            <div className="cm-ppt-field">
+              <label>Course title</label>
+              <input
+                value={coverDetails.courseTitle}
+                onChange={(event) => updateCoverDetail("courseTitle", event.target.value)}
+                placeholder="Course title"
+              />
+            </div>
+            <div className="cm-ppt-field">
+              <label>Lecturer</label>
+              <input
+                value={coverDetails.lecturer}
+                onChange={(event) => updateCoverDetail("lecturer", event.target.value)}
+                placeholder="Lecturer's name"
+              />
+            </div>
+            <div className="cm-ppt-field">
+              <label>Date</label>
+              <input
+                value={coverDetails.date}
+                onChange={(event) => updateCoverDetail("date", event.target.value)}
+                placeholder="e.g. January 2027"
+              />
+            </div>
+            <div className="cm-ppt-field">
+              <label>Conference / Event</label>
+              <input
+                value={coverDetails.conference}
+                onChange={(event) => updateCoverDetail("conference", event.target.value)}
+                placeholder="Optional conference or event name"
+              />
+            </div>
+          </div>
+
+          <div className="cm-ppt-logo-upload">
+            <div>
+              <strong>University logo</strong>
+              <p>Optional. PNG or JPG, maximum 2MB.</p>
+              {logoFileName && <small>{logoFileName}</small>}
+            </div>
+            <label className="cm-ppt-logo-button">
+              Upload logo
+              <input type="file" accept="image/png,image/jpeg" onChange={handleLogoUpload} />
+            </label>
+            {logoDataUrl && (
+              <button
+                type="button"
+                className="cm-ppt-remove-logo"
+                onClick={() => {
+                  setLogoDataUrl("");
+                  setLogoFileName("");
+                }}
+              >
+                Remove
+              </button>
+            )}
+          </div>
+
+          <div className="cm-ppt-cover-preview-heading">
+            <strong>Live cover preview</strong>
+            <span>FIRST SLIDE</span>
+          </div>
+          <div className={`cm-ppt-cover-preview ${coverTemplate}`}>
+            <div className="cm-ppt-cover-preview-inner">
+              {logoDataUrl && (
+                <img src={logoDataUrl} alt="University logo preview" className="cm-ppt-cover-preview-logo" />
+              )}
+              <p className="cm-ppt-cover-preview-institution">
+                {coverDetails.institution || "YOUR INSTITUTION"}
+              </p>
+              <p className="cm-ppt-cover-preview-department">
+                {[coverDetails.faculty, coverDetails.department].filter(Boolean).join(" · ") || "Faculty · Department"}
+              </p>
+              <span className="cm-ppt-cover-preview-label">
+                {presentationType.replace(/_/g, " ").toUpperCase()}
+              </span>
+              <h3>{result?.title || topic.trim() || "Your Presentation Title"}</h3>
+              <div className="cm-ppt-cover-preview-line" />
+              <p className="cm-ppt-cover-preview-presenter">
+                {coverDetails.presenterName || "Student / Presenter Name"}
+              </p>
+              <p className="cm-ppt-cover-preview-meta">
+                {[
+                  coverDetails.matricNumber,
+                  coverDetails.courseCode,
+                  coverDetails.date,
+                ].filter(Boolean).join(" · ") || "Matric number · Course code · Date"}
+              </p>
+            </div>
+          </div>
+          <p className="cm-ppt-theme-help">
+            The cover design is selected separately from your presentation
+            colour theme. Your chosen cover will be inserted as the first
+            slide when you download your PowerPoint.
+          </p>
+        </section>
 
         {!result && (
           <section className="cm-ppt-workspace">
@@ -1237,6 +1535,143 @@ Prepare the presentation now.
           font-size: 10px;
           line-height: 1.6;
         }
+
+        .cm-ppt-cover-section {
+          padding: 25px;
+          margin-bottom: 20px;
+          border: 1px solid #eadfd9;
+          border-radius: 14px;
+          background: #fff;
+        }
+
+        .cm-ppt-cover-options {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 10px;
+          margin: 20px 0 25px;
+        }
+
+        .cm-ppt-cover-option {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 7px;
+          padding: 10px;
+          border: 1px solid #eadfd9;
+          border-radius: 9px;
+          background: #fff;
+          text-align: left;
+          cursor: pointer;
+        }
+
+        .cm-ppt-cover-option.active {
+          border: 2px solid #941b22;
+          padding: 9px;
+          background: #fffafa;
+        }
+
+        .cm-ppt-cover-option strong { color: #302721; font-size: 10px; }
+        .cm-ppt-cover-option small { color: #887d77; font-size: 9px; line-height: 1.5; }
+
+        .cm-ppt-cover-sample {
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          gap: 5px;
+          width: 100%;
+          height: 65px;
+          padding: 9px;
+          box-sizing: border-box;
+          border: 1px solid #e5dfda;
+          border-radius: 5px;
+        }
+
+        .cm-ppt-cover-sample span {
+          display: block;
+          height: 4px;
+          width: 75%;
+          border-radius: 3px;
+          background: #b8b8b8;
+        }
+        .cm-ppt-cover-sample span:nth-child(2) { width: 55%; }
+        .cm-ppt-cover-sample span:nth-child(3) { width: 35%; }
+        .cm-ppt-cover-sample.academic_classic { background: #fff; border-top: 5px solid #941b22; }
+        .cm-ppt-cover-sample.modern_professional { background: linear-gradient(90deg, #17324d 35%, #f5f7fa 35%); }
+        .cm-ppt-cover-sample.modern_professional span { margin-left: 42%; background: #17324d; }
+        .cm-ppt-cover-sample.elegant_dark { background: #171b26; border: 2px solid #c6a15b; }
+        .cm-ppt-cover-sample.elegant_dark span { background: #e8d6af; }
+        .cm-ppt-cover-sample.minimal_academic { background: #fff; border-left: 5px solid #245b50; }
+        .cm-ppt-cover-sample.minimal_academic span { background: #245b50; }
+
+        .cm-ppt-cover-fields-heading { margin: 10px 0 15px; }
+        .cm-ppt-cover-fields-heading strong { font-size: 12px; }
+        .cm-ppt-cover-fields-heading p { color: #887d77; font-size: 10px; margin-top: 5px; }
+        .cm-ppt-cover-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 15px; }
+
+        .cm-ppt-logo-upload {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 12px;
+          padding: 14px;
+          margin: 5px 0 22px;
+          border: 1px solid #eee5df;
+          border-radius: 9px;
+        }
+        .cm-ppt-logo-upload > div { flex: 1; min-width: 140px; }
+        .cm-ppt-logo-upload strong { font-size: 11px; }
+        .cm-ppt-logo-upload p, .cm-ppt-logo-upload small { display: block; margin: 5px 0 0; color: #887d77; font-size: 9px; }
+        .cm-ppt-logo-button, .cm-ppt-remove-logo {
+          padding: 9px 12px;
+          border: 1px solid #eadfd9;
+          border-radius: 7px;
+          background: #fff;
+          color: #941b22;
+          font-size: 10px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .cm-ppt-logo-button input { display: none; }
+
+        .cm-ppt-cover-preview-heading {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin: 20px 0 10px;
+        }
+        .cm-ppt-cover-preview-heading strong { font-size: 11px; }
+        .cm-ppt-cover-preview-heading span { color: #756b65; font-size: 8px; font-weight: 800; letter-spacing: 0.7px; }
+        .cm-ppt-cover-preview {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          min-height: 260px;
+          padding: 20px;
+          overflow: hidden;
+          border: 1px solid #e5dfda;
+          border-radius: 9px;
+          background: #fff;
+          box-sizing: border-box;
+        }
+        .cm-ppt-cover-preview-inner { width: 100%; text-align: center; }
+        .cm-ppt-cover-preview-logo { display: block; width: 38px; height: 38px; object-fit: contain; margin: 0 auto 10px; }
+        .cm-ppt-cover-preview-institution { margin: 0 0 5px; font-size: 12px; font-weight: 800; }
+        .cm-ppt-cover-preview-department { margin: 0 0 15px; font-size: 9px; }
+        .cm-ppt-cover-preview-label { display: block; margin: 10px 0; font-size: 8px; font-weight: 800; letter-spacing: 1px; }
+        .cm-ppt-cover-preview h3 { max-width: 90%; margin: 12px auto; font-size: 19px; line-height: 1.35; overflow-wrap: anywhere; }
+        .cm-ppt-cover-preview-line { width: 55px; height: 4px; margin: 15px auto; background: #d99a32; border-radius: 3px; }
+        .cm-ppt-cover-preview-presenter { margin: 8px 0; font-size: 10px; font-weight: 700; }
+        .cm-ppt-cover-preview-meta { margin: 5px 0; font-size: 8px; }
+        .cm-ppt-cover-preview.academic_classic { border-top: 7px solid #941b22; background: #fff; color: #241c19; }
+        .cm-ppt-cover-preview.modern_professional { background: linear-gradient(90deg, #17324d 30%, #f5f7fa 30%); color: #17324d; }
+        .cm-ppt-cover-preview.modern_professional .cm-ppt-cover-preview-inner { margin-left: 28%; }
+        .cm-ppt-cover-preview.modern_professional .cm-ppt-cover-preview-institution,
+        .cm-ppt-cover-preview.modern_professional .cm-ppt-cover-preview-department { color: #17324d; }
+        .cm-ppt-cover-preview.elegant_dark { background: #171b26; color: #fff; border: 3px solid #c6a15b; }
+        .cm-ppt-cover-preview.elegant_dark .cm-ppt-cover-preview-institution,
+        .cm-ppt-cover-preview.elegant_dark .cm-ppt-cover-preview-label { color: #e8d6af; }
+        .cm-ppt-cover-preview.minimal_academic { border-left: 8px solid #245b50; background: #fff; color: #245b50; }
+        .cm-ppt-cover-preview.minimal_academic h3 { color: #202b2a; }
 
         .cm-ppt-presets {
           display: grid;
@@ -1801,9 +2236,31 @@ Prepare the presentation now.
           }
 
           .cm-ppt-theme-section,
+          .cm-ppt-cover-section,
           .cm-ppt-workspace,
           .cm-ppt-results {
             padding: 16px;
+          }
+
+          .cm-ppt-cover-options {
+            grid-template-columns: 1fr 1fr;
+          }
+
+          .cm-ppt-cover-fields {
+            grid-template-columns: 1fr;
+          }
+
+          .cm-ppt-cover-preview {
+            min-height: 230px;
+            padding: 14px;
+          }
+
+          .cm-ppt-cover-preview.modern_professional {
+            background: linear-gradient(90deg, #17324d 18%, #f5f7fa 18%);
+          }
+
+          .cm-ppt-cover-preview.modern_professional .cm-ppt-cover-preview-inner {
+            margin-left: 12%;
           }
 
           .cm-ppt-mode-grid,
