@@ -56,17 +56,20 @@ type CoverTemplate =
   | "minimal_academic";
 
 type CoverDetails = {
-  presenterName: string;
-  matricNumber: string;
-  institution: string;
-  faculty: string;
-  department: string;
   supervisor: string;
   courseCode: string;
   courseTitle: string;
   lecturer: string;
   date: string;
   conference: string;
+};
+
+type StudentProfile = {
+  fullName: string;
+  matricNumber: string;
+  institution: string;
+  faculty: string;
+  department: string;
 };
 
 const COVER_TEMPLATE_OPTIONS: {
@@ -214,11 +217,6 @@ export default function PowerPointStudioPage() {
   const [coverTemplate, setCoverTemplate] =
     useState<CoverTemplate>("academic_classic");
   const [coverDetails, setCoverDetails] = useState<CoverDetails>({
-    presenterName: "",
-    matricNumber: "",
-    institution: "",
-    faculty: "",
-    department: "",
     supervisor: "",
     courseCode: "",
     courseTitle: "",
@@ -226,6 +224,14 @@ export default function PowerPointStudioPage() {
     date: "",
     conference: "",
   });
+  const [studentProfile, setStudentProfile] = useState<StudentProfile>({
+    fullName: "",
+    matricNumber: "",
+    institution: "",
+    faculty: "",
+    department: "",
+  });
+  const [loadingProfile, setLoadingProfile] = useState(true);
   const [logoDataUrl, setLogoDataUrl] = useState("");
   const [logoFileName, setLogoFileName] = useState("");
   const [loadingDocuments, setLoadingDocuments] = useState(true);
@@ -235,6 +241,39 @@ export default function PowerPointStudioPage() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<PresentationResult | null>(null);
   const [editingSlide, setEditingSlide] = useState<number | null>(null);
+
+  useEffect(() => {
+    async function loadStudentProfile() {
+      try {
+        const response = await fetch("/api/powerpoint/profile", {
+          cache: "no-store",
+        });
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "Unable to load your academic profile.");
+        }
+
+        setStudentProfile({
+          fullName: data.profile?.fullName || "",
+          matricNumber: data.profile?.matricNumber || "",
+          institution: data.profile?.institution || "",
+          faculty: data.profile?.faculty || "",
+          department: data.profile?.department || "",
+        });
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load your academic profile."
+        );
+      } finally {
+        setLoadingProfile(false);
+      }
+    }
+
+    loadStudentProfile();
+  }, []);
 
   useEffect(() => {
     async function loadDocuments() {
@@ -872,58 +911,46 @@ Prepare the presentation now.
             ))}
           </div>
 
+          <div className="cm-ppt-cover-profile">
+            <div className="cm-ppt-cover-fields-heading">
+              <strong>Your academic profile</strong>
+              <p>CampusMind automatically uses the details saved in your account.</p>
+            </div>
+
+            {loadingProfile ? (
+              <p className="cm-ppt-profile-status">Loading your academic details...</p>
+            ) : (
+              <div className="cm-ppt-profile-summary">
+                <div><span>Student</span><strong>{studentProfile.fullName || "Not provided"}</strong></div>
+                <div><span>Matric number</span><strong>{studentProfile.matricNumber || "Not provided"}</strong></div>
+                <div><span>Institution</span><strong>{studentProfile.institution || "Not provided"}</strong></div>
+                <div><span>Faculty</span><strong>{studentProfile.faculty || "Not provided"}</strong></div>
+                <div><span>Department</span><strong>{studentProfile.department || "Not provided"}</strong></div>
+              </div>
+            )}
+
+            {!loadingProfile &&
+              (!studentProfile.fullName ||
+                !studentProfile.institution ||
+                !studentProfile.department) && (
+                <p className="cm-ppt-profile-warning">
+                  Some academic details are missing. Update your account profile so they can appear on your cover slide.
+                </p>
+              )}
+          </div>
+
           <div className="cm-ppt-cover-fields-heading">
-            <strong>Presentation information</strong>
-            <p>Only completed fields will appear on your cover slide.</p>
+            <strong>Additional presentation details</strong>
+            <p>Only enter information relevant to this particular presentation.</p>
           </div>
 
           <div className="cm-ppt-cover-fields">
             <div className="cm-ppt-field">
-              <label>Presenter / Student name</label>
-              <input
-                value={coverDetails.presenterName}
-                onChange={(event) => updateCoverDetail("presenterName", event.target.value)}
-                placeholder="Enter your full name"
-              />
-            </div>
-            <div className="cm-ppt-field">
-              <label>Matriculation number</label>
-              <input
-                value={coverDetails.matricNumber}
-                onChange={(event) => updateCoverDetail("matricNumber", event.target.value)}
-                placeholder="Enter your matric number"
-              />
-            </div>
-            <div className="cm-ppt-field">
-              <label>Institution / University</label>
-              <input
-                value={coverDetails.institution}
-                onChange={(event) => updateCoverDetail("institution", event.target.value)}
-                placeholder="Name of institution"
-              />
-            </div>
-            <div className="cm-ppt-field">
-              <label>Faculty</label>
-              <input
-                value={coverDetails.faculty}
-                onChange={(event) => updateCoverDetail("faculty", event.target.value)}
-                placeholder="Faculty name"
-              />
-            </div>
-            <div className="cm-ppt-field">
-              <label>Department</label>
-              <input
-                value={coverDetails.department}
-                onChange={(event) => updateCoverDetail("department", event.target.value)}
-                placeholder="Department name"
-              />
-            </div>
-            <div className="cm-ppt-field">
-              <label>Supervisor</label>
+              <label>Project supervisor</label>
               <input
                 value={coverDetails.supervisor}
                 onChange={(event) => updateCoverDetail("supervisor", event.target.value)}
-                placeholder="Project supervisor (if applicable)"
+                placeholder="Supervisor's name (if applicable)"
               />
             </div>
             <div className="cm-ppt-field">
@@ -1002,10 +1029,10 @@ Prepare the presentation now.
                 <img src={logoDataUrl} alt="University logo preview" className="cm-ppt-cover-preview-logo" />
               )}
               <p className="cm-ppt-cover-preview-institution">
-                {coverDetails.institution || "YOUR INSTITUTION"}
+                {studentProfile.institution || "YOUR INSTITUTION"}
               </p>
               <p className="cm-ppt-cover-preview-department">
-                {[coverDetails.faculty, coverDetails.department].filter(Boolean).join(" · ") || "Faculty · Department"}
+                {[studentProfile.faculty, studentProfile.department].filter(Boolean).join(" · ") || "Faculty · Department"}
               </p>
               <span className="cm-ppt-cover-preview-label">
                 {presentationType.replace(/_/g, " ").toUpperCase()}
@@ -1013,11 +1040,11 @@ Prepare the presentation now.
               <h3>{result?.title || topic.trim() || "Your Presentation Title"}</h3>
               <div className="cm-ppt-cover-preview-line" />
               <p className="cm-ppt-cover-preview-presenter">
-                {coverDetails.presenterName || "Student / Presenter Name"}
+                {studentProfile.fullName || "Student / Presenter Name"}
               </p>
               <p className="cm-ppt-cover-preview-meta">
                 {[
-                  coverDetails.matricNumber,
+                  studentProfile.matricNumber,
                   coverDetails.courseCode,
                   coverDetails.date,
                 ].filter(Boolean).join(" · ") || "Matric number · Course code · Date"}
@@ -2221,7 +2248,52 @@ Prepare the presentation now.
           }
         }
 
-        @media (max-width: 650px) {
+        .cm-ppt-cover-profile {
+  padding: 14px;
+  margin: 12px 0 20px;
+  border: 1px solid #eee5df;
+  border-radius: 9px;
+  background: #fcfaf8;
+}
+
+.cm-ppt-profile-status {
+  color: #887d77;
+  font-size: 10px;
+}
+
+.cm-ppt-profile-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.cm-ppt-profile-summary div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cm-ppt-profile-summary span {
+  color: #887d77;
+  font-size: 9px;
+}
+
+.cm-ppt-profile-summary strong {
+  color: #302721;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.cm-ppt-profile-warning {
+  margin-top: 12px;
+  color: #8b5a19;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+@media (max-width: 650px) {
           .cm-ppt-content {
             margin-top: 25px;
           }
