@@ -11,9 +11,57 @@ type SlideData = {
   notes?: string;
 };
 
+type PresentationTheme = {
+  primary: string;
+  secondary: string;
+  accent: string;
+  background: string;
+  text: string;
+};
+
+const DEFAULT_THEME: PresentationTheme = {
+  primary: "941B22",
+  secondary: "241C19",
+  accent: "D99A32",
+  background: "FFFFFF",
+  text: "413630",
+};
+
+// Accept only six-digit HEX colours.
+// Invalid values automatically fall back to the default theme.
+function safeColor(value: unknown, fallback: string): string {
+  if (typeof value !== "string") return fallback;
+
+  const cleaned = value.trim().replace(/^#/, "");
+
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return cleaned.toUpperCase();
+  }
+
+  return fallback;
+}
+
+function getTheme(value: unknown): PresentationTheme {
+  const supplied =
+    value && typeof value === "object"
+      ? (value as Record<string, unknown>)
+      : {};
+
+  return {
+    primary: safeColor(supplied.primary, DEFAULT_THEME.primary),
+    secondary: safeColor(supplied.secondary, DEFAULT_THEME.secondary),
+    accent: safeColor(supplied.accent, DEFAULT_THEME.accent),
+    background: safeColor(
+      supplied.background,
+      DEFAULT_THEME.background
+    ),
+    text: safeColor(supplied.text, DEFAULT_THEME.text),
+  };
+}
+
 export async function POST(request: NextRequest) {
   try {
-    // Verify the logged-in user.
+    // Confirm the user is logged in.
     const supabase = await createClient();
 
     const {
@@ -35,8 +83,6 @@ export async function POST(request: NextRequest) {
         ? body.title.trim().slice(0, 200)
         : "";
 
-    const slides = body.slides;
-
     if (!title) {
       return NextResponse.json(
         { error: "A presentation title is required." },
@@ -45,9 +91,9 @@ export async function POST(request: NextRequest) {
     }
 
     if (
-      !Array.isArray(slides) ||
-      slides.length === 0 ||
-      slides.length > 60
+      !Array.isArray(body.slides) ||
+      body.slides.length < 1 ||
+      body.slides.length > 60
     ) {
       return NextResponse.json(
         { error: "Your presentation must contain between 1 and 60 slides." },
@@ -55,10 +101,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate slide content before generating the file.
-    const validSlides: SlideData[] = [];
+    const slides: SlideData[] = [];
 
-    for (const item of slides) {
+    for (const item of body.slides) {
       if (
         !item ||
         typeof item.title !== "string" ||
@@ -70,26 +115,20 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      if (item.bullets.length > 12) {
-        return NextResponse.json(
-          { error: "A slide cannot contain more than 12 bullet points." },
-          { status: 400 }
-        );
-      }
-
       if (
+        item.bullets.length > 12 ||
         !item.bullets.every(
           (bullet: unknown) =>
             typeof bullet === "string" && bullet.length <= 2000
         )
       ) {
         return NextResponse.json(
-          { error: "One or more slide bullet points are invalid." },
+          { error: "One or more slides contain invalid bullet points." },
           { status: 400 }
         );
       }
 
-      validSlides.push({
+      slides.push({
         title: item.title.trim().slice(0, 200) || "Untitled slide",
         bullets: item.bullets.map((bullet: string) => bullet.trim()),
         notes:
@@ -99,140 +138,139 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Create the PowerPoint presentation.
+    const theme = getTheme(body.theme);
+
+    // Create presentation.
     const pptx = new pptxgen();
 
     pptx.layout = "LAYOUT_WIDE";
     pptx.author = "CampusMind";
+    pptx.company = "CampusMind";
     pptx.subject = "Academic Presentation";
     pptx.title = title;
-    pptx.company = "CampusMind";
 
     pptx.theme = {
       headFontFace: "Aptos Display",
       bodyFontFace: "Aptos",
     };
 
-    // CampusMind presentation colours.
-    const RED = "941B22";
-    const DARK = "241C19";
-    const GREY = "756B65";
-    const LIGHT = "F8F5F2";
-    const WHITE = "FFFFFF";
-
-    validSlides.forEach((item, index) => {
+    slides.forEach((item, index) => {
       const slide = pptx.addSlide();
 
       slide.background = {
-        color: WHITE,
+        color: theme.background,
       };
 
-      // Slide title.
-      slide.addText(item.title, {
-        x: 0.65,
-        y: 0.45,
-        w: 12,
-        h: 0.75,
-        fontFace: "Aptos Display",
-        fontSize: item.title.length > 65 ? 22 : 28,
-        bold: true,
-        color: RED,
-        margin: 0,
-        valign: "middle",
-        breakLine: false,
-      });
-
-      // Decorative divider.
+      // Top colour band.
       slide.addShape(pptx.ShapeType.rect, {
-        x: 0.65,
-        y: 1.35,
-        w: 1.1,
-        h: 0.055,
-        line: { color: RED, transparency: 100 },
-        fill: { color: RED },
+        x: 0,
+        y: 0,
+        w: 13.333,
+        h: 0.12,
+        line: { color: theme.primary, transparency: 100 },
+        fill: { color: theme.primary },
       });
 
-      // Slide content.
-      const bulletCount = Math.max(item.bullets.length, 1);
-      const availableHeight = 4.9;
-      const bulletHeight = Math.min(
-        0.8,
-        availableHeight / bulletCount
-      );
+      // Slide heading.
+      slide.addText(item.title, {
+        x: 0.7,
+        y: 0.55,
+        w: 11.9,
+        h: 0.8,
+        fontFace: "Aptos Display",
+        fontSize: item.title.length > 65 ? 21 : 27,
+        bold: true,
+        color: theme.primary,
+        margin: 0,
+      });
 
+      // Accent divider.
+      slide.addShape(pptx.ShapeType.rect, {
+        x: 0.7,
+        y: 1.48,
+        w: 1.15,
+        h: 0.055,
+        line: { color: theme.accent, transparency: 100 },
+        fill: { color: theme.accent },
+      });
+
+      // Main slide content.
       if (item.bullets.length === 0) {
         slide.addText("No content added to this slide.", {
-          x: 0.8,
+          x: 0.85,
           y: 2,
-          w: 11.7,
+          w: 11.5,
           h: 0.6,
+          fontFace: "Aptos",
           fontSize: 17,
-          color: GREY,
+          color: theme.secondary,
           margin: 0,
         });
       } else {
-        item.bullets.forEach((bullet, bulletIndex) => {
-          const y = 1.75 + bulletIndex * bulletHeight;
+        const count = item.bullets.length;
+        const availableHeight = 4.9;
+        const rowHeight = Math.min(0.85, availableHeight / count);
 
-          slide.addText(bullet, {
+        item.bullets.forEach((bullet, bulletIndex) => {
+          slide.addText(`•  ${bullet}`, {
             x: 0.85,
-            y,
+            y: 1.85 + bulletIndex * rowHeight,
             w: 11.6,
-            h: bulletHeight - 0.04,
+            h: rowHeight - 0.04,
             fontFace: "Aptos",
-            fontSize: bulletCount > 8 ? 14 : 17,
-            color: DARK,
-            margin: [4, 5, 4, 5],
-            valign: "middle",
-            breakLine: false,
-            bullet: {
-              indent: 17,
-            },
-            paraSpaceAfterPt: 8,
+            fontSize: count > 8 ? 13 : count > 6 ? 15 : 17,
+            color: theme.text,
+            margin: 5,
           });
         });
       }
 
-      // Footer.
-      slide.addShape(pptx.ShapeType.line, {
-        x: 0.65,
+      // Footer divider.
+      slide.addShape(pptx.ShapeType.rect, {
+        x: 0.7,
         y: 6.95,
-        w: 12,
-        h: 0,
+        w: 11.95,
+        h: 0.015,
         line: {
-          color: "E8DFDA",
-          width: 1,
+          color: theme.accent,
+          transparency: 35,
+        },
+        fill: {
+          color: theme.accent,
+          transparency: 35,
         },
       });
 
       slide.addText("CampusMind | Academic Presentation", {
-        x: 0.65,
+        x: 0.7,
         y: 7.05,
         w: 7,
         h: 0.2,
+        fontFace: "Aptos",
         fontSize: 8,
-        color: GREY,
+        color: theme.secondary,
         margin: 0,
       });
 
-      slide.addText(`${index + 1} / ${validSlides.length}`, {
+      slide.addText(`${index + 1} / ${slides.length}`, {
         x: 11.5,
         y: 7.05,
         w: 1.15,
         h: 0.2,
+        fontFace: "Aptos",
         fontSize: 8,
-        color: GREY,
+        color: theme.secondary,
         align: "right",
         margin: 0,
       });
 
-      // Include presenter notes when provided.
+      // Presenter notes.
       if (item.notes) {
         slide.addNotes(item.notes);
       }
     });
 
-    // Generate the actual PowerPoint file.
+    // Export PowerPoint.
     const output = await pptx.write({
       outputType: "nodebuffer",
     });
