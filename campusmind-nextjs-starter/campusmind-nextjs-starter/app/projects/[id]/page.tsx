@@ -33,6 +33,7 @@ export default function ProjectWorkspace() {
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [reordering, setReordering] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
@@ -133,8 +134,8 @@ export default function ProjectWorkspace() {
     setSaved(false);
   }
 
-  async function saveChapter() {
-    if (!activeChapter) return;
+  async function saveChapter(): Promise<boolean> {
+    if (!activeChapter) return false;
 
     setSaving(true);
     setError("");
@@ -167,12 +168,76 @@ export default function ProjectWorkspace() {
       );
 
       setSaved(true);
+      return true;
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to save chapter."
       );
+      return false;
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function exportWord(chapterId?: string) {
+    if (!project || exporting || saving) return;
+
+    // Save the active chapter before exporting to include the latest edits.
+    if (activeChapter && !saved) {
+      const successfullySaved = await saveChapter();
+
+      if (!successfullySaved) return;
+    }
+
+    setExporting(true);
+    setError("");
+
+    try {
+      const url = `/api/projects/${projectId}/export${
+        chapterId ? `?chapterId=${encodeURIComponent(chapterId)}` : ""
+      }`;
+
+      const response = await fetch(url);
+
+      if (!response.ok) {
+        let message = "Unable to export Word document.";
+
+        try {
+          const result = await response.json();
+          message = result.error || message;
+        } catch {
+          // Use the default error message.
+        }
+
+        throw new Error(message);
+      }
+
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = objectUrl;
+
+      const cleanName = (value: string) =>
+        value.replace(/[<>:"/\\|?*]/g, "").trim();
+
+      link.download = chapterId
+        ? `${cleanName(activeChapter?.title || "Chapter")}.docx`
+        : `${cleanName(project.title)} - Complete Project.docx`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      URL.revokeObjectURL(objectUrl);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Word export failed."
+      );
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -281,7 +346,7 @@ export default function ProjectWorkspace() {
     chapterId: string,
     direction: "up" | "down"
   ) {
-    if (reordering || saving || generating) return;
+    if (reordering || saving || generating || exporting) return;
 
     const currentIndex = chapters.findIndex(
       (chapter) => chapter.id === chapterId
@@ -483,6 +548,17 @@ Return the chapter draft directly, without introductory commentary.
               <span>{chapters.length} chapters</span>
             </div>
           </div>
+
+          <button
+            type="button"
+            className="cm-primary-button"
+            onClick={() => exportWord()}
+            disabled={exporting || saving || chapters.length === 0}
+          >
+            {exporting
+              ? "Preparing Word file..."
+              : "↓ Export complete project"}
+          </button>
         </div>
 
         {error && (
@@ -534,7 +610,7 @@ Return the chapter draft directly, without introductory commentary.
                 <button
                   type="submit"
                   className="cm-primary-button compact"
-                  disabled={saving || reordering}
+                  disabled={saving || reordering || exporting}
                 >
                   {saving ? "Adding..." : "Add"}
                 </button>
@@ -634,7 +710,8 @@ Return the chapter draft directly, without introductory commentary.
                             index === 0 ||
                             reordering ||
                             saving ||
-                            generating
+                            generating ||
+                            exporting
                           }
                           style={{
                             border: "1px solid #ded3cc",
@@ -658,7 +735,8 @@ Return the chapter draft directly, without introductory commentary.
                             index === chapters.length - 1 ||
                             reordering ||
                             saving ||
-                            generating
+                            generating ||
+                            exporting
                           }
                           style={{
                             border: "1px solid #ded3cc",
@@ -677,7 +755,7 @@ Return the chapter draft directly, without introductory commentary.
                         <button
                           type="button"
                           onClick={() => renameChapter(chapter)}
-                          disabled={saving || reordering}
+                          disabled={saving || reordering || exporting}
                           style={{
                             border: "1px solid #ded3cc",
                             background: "#fff",
@@ -693,7 +771,7 @@ Return the chapter draft directly, without introductory commentary.
                         <button
                           type="button"
                           onClick={() => deleteChapter(chapter)}
-                          disabled={saving || reordering}
+                          disabled={saving || reordering || exporting}
                           style={{
                             border: "1px solid #e7c5c1",
                             color: "#a12c26",
@@ -764,12 +842,23 @@ Return the chapter draft directly, without introductory commentary.
                         borderTop: "1px solid #eee4df",
                         display: "flex",
                         justifyContent: "flex-end",
+                        gap: 8,
+                        flexWrap: "wrap",
                       }}
                     >
                       <button
+                        type="button"
+                        className="cm-secondary-button"
+                        onClick={() => exportWord(activeChapter.id)}
+                        disabled={exporting || saving || reordering}
+                      >
+                        {exporting ? "Preparing..." : "↓ Export chapter"}
+                      </button>
+
+                      <button
                         className="cm-primary-button"
                         onClick={saveChapter}
-                        disabled={saving || reordering}
+                        disabled={saving || reordering || exporting}
                       >
                         {saving ? "Saving..." : "Save chapter"}
                       </button>
@@ -825,7 +914,12 @@ Return the chapter draft directly, without introductory commentary.
               <button
                 className="cm-primary-button full"
                 onClick={generateChapter}
-                disabled={!activeChapter || generating || reordering}
+                disabled={
+                  !activeChapter ||
+                  generating ||
+                  reordering ||
+                  exporting
+                }
               >
                 {generating
                   ? "Generating draft..."
