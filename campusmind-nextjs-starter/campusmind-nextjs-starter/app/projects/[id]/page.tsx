@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -64,6 +65,8 @@ export default function ProjectWorkspace() {
 
       if (loadedChapters.length > 0) {
         setActiveChapter(loadedChapters[0]);
+      } else {
+        setActiveChapter(null);
       }
     } catch (err) {
       setError(
@@ -166,6 +169,110 @@ export default function ProjectWorkspace() {
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to save chapter."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // Rename a chapter.
+  async function renameChapter(chapter: Chapter) {
+    const newTitle = window.prompt(
+      "Enter the new chapter title:",
+      chapter.title
+    );
+
+    if (newTitle === null) return;
+
+    const trimmedTitle = newTitle.trim();
+
+    if (!trimmedTitle || trimmedTitle.length > 200) {
+      setError("Chapter title must be between 1 and 200 characters.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+
+    try {
+      const response = await fetch(
+        `/api/projects/${projectId}/chapters/${chapter.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: trimmedTitle }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to rename chapter.");
+      }
+
+      setChapters((previous) =>
+        previous.map((item) =>
+          item.id === chapter.id ? result.chapter : item
+        )
+      );
+
+      if (activeChapter?.id === chapter.id) {
+        setActiveChapter(result.chapter);
+      }
+
+      setSaved(true);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to rename chapter."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // Delete a chapter.
+  async function deleteChapter(chapter: Chapter) {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${chapter.title}"? This will permanently delete its content.`
+    );
+
+    if (!confirmed) return;
+
+    setSaving(true);
+    setError("");
+
+    try {
+      const response = await fetch(
+        `/api/projects/${projectId}/chapters/${chapter.id}`,
+        {
+          method: "DELETE",
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to delete chapter.");
+      }
+
+      // Remove the deleted chapter and refresh the remaining chapter numbers.
+      const remaining = chapters
+        .filter((item) => item.id !== chapter.id)
+        .map((item, index) => ({
+          ...item,
+          chapter_number: index + 1,
+        }));
+
+      setChapters(remaining);
+
+      if (activeChapter?.id === chapter.id) {
+        setActiveChapter(remaining.length > 0 ? remaining[0] : null);
+      }
+
+      setSaved(false);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to delete chapter."
       );
     } finally {
       setSaving(false);
@@ -303,12 +410,18 @@ Return the chapter draft directly, without introductory commentary.
           </div>
         </div>
 
-        {error && <div className="cm-form-error" style={{ marginTop: 18 }}>{error}</div>}
+        {error && (
+          <div className="cm-form-error" style={{ marginTop: 18 }}>
+            {error}
+          </div>
+        )}
 
         <div className="cm-workspace-grid">
           <section className="cm-editor-card">
             <div className="cm-editor-header">
-              <div> <span>CHAPTERS</span> </div>
+              <div>
+                <span>CHAPTERS</span>
+              </div>
 
               <button
                 className="cm-secondary-button compact"
@@ -382,44 +495,101 @@ Return the chapter draft directly, without introductory commentary.
                   }}
                 >
                   {chapters.map((chapter) => (
-                    <button
+                    <div
                       key={chapter.id}
-                      onClick={() => {
-                        setActiveChapter(chapter);
-                        setSaved(false);
-                      }}
                       style={{
-                        width: "100%",
-                        textAlign: "left",
-                        padding: "14px 12px",
-                        border: 0,
+                        padding: "10px 8px",
                         borderBottom: "1px solid #eee4df",
                         background:
                           activeChapter?.id === chapter.id
                             ? "#f9e9e7"
                             : "transparent",
-                        color: "#302824",
-                        cursor: "pointer",
                       }}
                     >
-                      <strong style={{ display: "block", fontSize: 10 }}>
-                        Chapter {chapter.chapter_number}
-                      </strong>
-                      <span
+                      <button
+                        onClick={() => {
+                          setActiveChapter(chapter);
+                          setSaved(false);
+                          setError("");
+                        }}
                         style={{
-                          display: "block",
-                          fontSize: 9,
-                          marginTop: 5,
+                          width: "100%",
+                          textAlign: "left",
+                          padding: "5px 4px",
+                          border: 0,
+                          background: "transparent",
+                          color: "#302824",
+                          cursor: "pointer",
                         }}
                       >
-                        {chapter.title}
-                      </span>
-                    </button>
+                        <strong style={{ display: "block", fontSize: 10 }}>
+                          Chapter {chapter.chapter_number}
+                        </strong>
+                        <span
+                          style={{
+                            display: "block",
+                            fontSize: 11,
+                            marginTop: 5,
+                            lineHeight: 1.5,
+                          }}
+                        >
+                          {chapter.title}
+                        </span>
+                      </button>
+
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 6,
+                          marginTop: 8,
+                          paddingLeft: 4,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => renameChapter(chapter)}
+                          disabled={saving}
+                          style={{
+                            border: "1px solid #ded3cc",
+                            background: "#fff",
+                            borderRadius: 5,
+                            padding: "4px 7px",
+                            fontSize: 10,
+                            cursor: "pointer",
+                          }}
+                        >
+                          Rename
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => deleteChapter(chapter)}
+                          disabled={saving}
+                          style={{
+                            border: "1px solid #e7c5c1",
+                            color: "#a12c26",
+                            background: "#fff",
+                            borderRadius: 5,
+                            padding: "4px 7px",
+                            fontSize: 10,
+                            cursor: "pointer",
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
                   ))}
                 </div>
 
                 {activeChapter && (
-                  <div style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
+                  <div
+                    style={{
+                      minWidth: 0,
+                      display: "flex",
+                      flexDirection: "column",
+                    }}
+                  >
                     <div className="cm-editor-header">
                       <span>CHAPTER EDITOR</span>
                       {saved && (
@@ -466,6 +636,20 @@ Return the chapter draft directly, without introductory commentary.
                     </div>
                   </div>
                 )}
+
+                {!activeChapter && (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      padding: 20,
+                      color: "#766b65",
+                    }}
+                  >
+                    Select a chapter to begin.
+                  </div>
+                )}
               </div>
             )}
           </section>
@@ -476,7 +660,9 @@ Return the chapter draft directly, without introductory commentary.
                 <h2>Project information</h2>
               </div>
 
-              <p>{project.description || "No project description provided."}</p>
+              <p>
+                {project.description || "No project description provided."}
+              </p>
 
               <div className="cm-side-detail">
                 <span>Qualification</span>
@@ -498,7 +684,9 @@ Return the chapter draft directly, without introductory commentary.
                 onClick={generateChapter}
                 disabled={!activeChapter || generating}
               >
-                {generating ? "Generating draft..." : "✦ Generate chapter draft"}
+                {generating
+                  ? "Generating draft..."
+                  : "✦ Generate chapter draft"}
               </button>
 
               <p style={{ marginBottom: 0 }}>
