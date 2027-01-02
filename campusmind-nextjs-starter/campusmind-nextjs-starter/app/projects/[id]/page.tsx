@@ -46,6 +46,74 @@ export default function ProjectWorkspace() {
   const latestChapterRef = useRef<Chapter | null>(null);
   latestChapterRef.current = activeChapter;
 
+  const completedChapters = chapters.filter((chapter) =>
+    ["completed", "complete", "done"].includes(
+      (chapter.status || "").toLowerCase()
+    )
+  ).length;
+
+  const inProgressChapters = chapters.filter((chapter) =>
+    ["in_progress", "in progress", "ongoing"].includes(
+      (chapter.status || "").toLowerCase()
+    )
+  ).length;
+
+  const pendingChapters = Math.max(
+    0,
+    chapters.length - completedChapters - inProgressChapters
+  );
+
+  const projectProgress =
+    chapters.length > 0
+      ? Math.round((completedChapters / chapters.length) * 100)
+      : 0;
+
+  async function updateChapterStatus(
+    chapter: Chapter,
+    status: "draft" | "in_progress" | "completed"
+  ) {
+    if (saving || reordering || exporting) return;
+
+    setSaving(true);
+    setError("");
+
+    try {
+      const response = await fetch(
+        `/api/projects/${projectId}/chapters/${chapter.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to update chapter status.");
+      }
+
+      setChapters((previous) =>
+        previous.map((item) =>
+          item.id === chapter.id ? result.chapter : item
+        )
+      );
+
+      if (activeChapter?.id === chapter.id) {
+        setActiveChapter(result.chapter);
+        setSaved(true);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to update chapter status."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function loadWorkspace() {
     try {
       setLoading(true);
@@ -613,6 +681,55 @@ Return the chapter draft directly, without introductory commentary.
           </button>
         </div>
 
+        <section className="cm-project-progress">
+          <div className="cm-project-progress-top">
+            <div>
+              <span className="cm-studio-eyebrow">PROJECT OVERVIEW</span>
+              <h2>Project progress</h2>
+              <p>
+                Mark each chapter as pending, in progress or completed to keep
+                this overview up to date.
+              </p>
+            </div>
+            <strong className="cm-project-progress-percent">
+              {projectProgress}%
+            </strong>
+          </div>
+
+          <div
+            className="cm-project-progress-track"
+            role="progressbar"
+            aria-label="Completed project chapters"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={projectProgress}
+          >
+            <div
+              className="cm-project-progress-fill"
+              style={{ width: `${projectProgress}%` }}
+            />
+          </div>
+
+          <div className="cm-project-progress-stats">
+            <div>
+              <strong>{completedChapters}</strong>
+              <span>Completed</span>
+            </div>
+            <div>
+              <strong>{inProgressChapters}</strong>
+              <span>In progress</span>
+            </div>
+            <div>
+              <strong>{pendingChapters}</strong>
+              <span>Pending</span>
+            </div>
+            <div>
+              <strong>{chapters.length}</strong>
+              <span>Total chapters</span>
+            </div>
+          </div>
+        </section>
+
         {error && (
           <div className="cm-form-error" style={{ marginTop: 18 }}>
             {error}
@@ -746,6 +863,36 @@ Return the chapter draft directly, without introductory commentary.
                         </button>
 
                         <div className="cm-studio-chapter-actions">
+                          <select
+                            className="cm-chapter-status-select"
+                            aria-label={`Status for ${chapter.title}`}
+                            value={
+                              ["completed", "complete", "done"].includes(
+                                (chapter.status || "").toLowerCase()
+                              )
+                                ? "completed"
+                                : ["in_progress", "in progress", "ongoing"].includes(
+                                    (chapter.status || "").toLowerCase()
+                                  )
+                                  ? "in_progress"
+                                  : "draft"
+                            }
+                            onChange={(e) =>
+                              updateChapterStatus(
+                                chapter,
+                                e.target.value as
+                                  | "draft"
+                                  | "in_progress"
+                                  | "completed"
+                              )
+                            }
+                            disabled={saving || reordering || exporting}
+                          >
+                            <option value="draft">Pending</option>
+                            <option value="in_progress">In progress</option>
+                            <option value="completed">Completed</option>
+                          </select>
+
                           <button
                             type="button"
                             title="Move chapter up"
@@ -983,6 +1130,96 @@ Return the chapter draft directly, without introductory commentary.
       </div>
 
       <style jsx>{`
+        .cm-project-progress {
+          margin-top: 20px;
+          padding: 20px 22px;
+          border: 1px solid #eee4df;
+          border-radius: 14px;
+          background: #fff;
+        }
+
+        .cm-project-progress-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
+        }
+
+        .cm-project-progress-top h2 {
+          margin: 5px 0 4px;
+          color: #302824;
+          font-size: 18px;
+        }
+
+        .cm-project-progress-top p {
+          margin: 0;
+          color: #887b74;
+          font-size: 12px;
+          line-height: 1.5;
+        }
+
+        .cm-project-progress-percent {
+          color: #8e3c31;
+          font-size: 28px;
+          white-space: nowrap;
+        }
+
+        .cm-project-progress-track {
+          height: 10px;
+          margin-top: 18px;
+          overflow: hidden;
+          border-radius: 99px;
+          background: #f0e8e3;
+        }
+
+        .cm-project-progress-fill {
+          height: 100%;
+          border-radius: inherit;
+          background: #8e3c31;
+          transition: width 180ms ease;
+        }
+
+        .cm-project-progress-stats {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 10px;
+          margin-top: 16px;
+        }
+
+        .cm-project-progress-stats > div {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          padding: 10px 12px;
+          border-radius: 9px;
+          background: #fffaf7;
+        }
+
+        .cm-project-progress-stats strong {
+          color: #302824;
+          font-size: 18px;
+        }
+
+        .cm-project-progress-stats span {
+          color: #887b74;
+          font-size: 10px;
+        }
+
+        .cm-chapter-status-select {
+          max-width: 125px;
+          padding: 5px 7px;
+          border: 1px solid #e8ded8;
+          border-radius: 5px;
+          background: #fffaf7;
+          color: #67564e;
+          font-size: 10px;
+        }
+
+        .cm-chapter-status-select:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+
         .cm-studio-layout {
           display: grid;
           grid-template-columns: 255px minmax(0, 1fr) 245px;
@@ -1430,6 +1667,19 @@ Return the chapter draft directly, without introductory commentary.
         }
 
         @media (max-width: 700px) {
+          .cm-project-progress {
+            padding: 16px;
+            margin-top: 14px;
+          }
+
+          .cm-project-progress-stats {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+
+          .cm-project-progress-percent {
+            font-size: 24px;
+          }
+
           .cm-studio-layout {
             grid-template-columns: minmax(0, 1fr);
             gap: 12px;
