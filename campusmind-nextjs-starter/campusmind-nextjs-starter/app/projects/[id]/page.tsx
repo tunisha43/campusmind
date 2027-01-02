@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import ProjectEditor from "@/components/ProjectEditor";
+import ProjectReferences from "@/components/ProjectReferences";
 
 type Project = {
   id: string;
@@ -976,6 +977,9 @@ Return the chapter draft directly, without introductory commentary.
             </div>
           </aside>
         </div>
+
+                <ProjectReferences projectId={projectId} />
+        
       </div>
 
       <style jsx>{`
