@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import ProjectEditor from "@/components/ProjectEditor";
 
@@ -41,6 +41,10 @@ export default function ProjectWorkspace() {
   const [showChapterForm, setShowChapterForm] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
+  // Keeps track of the latest editor content during an ongoing save.
+  const latestChapterRef = useRef<Chapter | null>(null);
+  latestChapterRef.current = activeChapter;
+
   async function loadWorkspace() {
     try {
       setLoading(true);
@@ -65,10 +69,13 @@ export default function ProjectWorkspace() {
       setProject(projectResult.project);
 
       const loadedChapters = chapterResult.chapters || [];
+
       setChapters(loadedChapters);
       setActiveChapter(
         loadedChapters.length > 0 ? loadedChapters[0] : null
       );
+
+      setSaved(true);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to load workspace."
@@ -137,20 +144,22 @@ export default function ProjectWorkspace() {
   }
 
   async function saveChapter(): Promise<boolean> {
-    if (!activeChapter) return false;
+    const chapterToSave = latestChapterRef.current;
+
+    if (!chapterToSave) return false;
 
     setSaving(true);
     setError("");
 
     try {
       const response = await fetch(
-        `/api/projects/${projectId}/chapters/${activeChapter.id}`,
+        `/api/projects/${projectId}/chapters/${chapterToSave.id}`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            title: activeChapter.title,
-            content: activeChapter.content,
+            title: chapterToSave.title,
+            content: chapterToSave.content,
           }),
         }
       );
@@ -161,15 +170,30 @@ export default function ProjectWorkspace() {
         throw new Error(result.error || "Unable to save chapter.");
       }
 
-      setActiveChapter(result.chapter);
+      const latestChapter = latestChapterRef.current;
+
+      const noNewerEdits =
+        latestChapter?.id === chapterToSave.id &&
+        latestChapter.title === chapterToSave.title &&
+        latestChapter.content === chapterToSave.content;
+
+      if (noNewerEdits) {
+        setActiveChapter(result.chapter);
+        setSaved(true);
+      }
 
       setChapters((previous) =>
-        previous.map((chapter) =>
-          chapter.id === result.chapter.id ? result.chapter : chapter
-        )
+        previous.map((chapter) => {
+          if (chapter.id !== result.chapter.id) return chapter;
+
+          const stillMatchesSavedVersion =
+            chapter.title === chapterToSave.title &&
+            chapter.content === chapterToSave.content;
+
+          return stillMatchesSavedVersion ? result.chapter : chapter;
+        })
       );
 
-      setSaved(true);
       return true;
     } catch (err) {
       setError(
@@ -180,6 +204,23 @@ export default function ProjectWorkspace() {
       setSaving(false);
     }
   }
+
+  // AUTOSAVE: save 1.5 seconds after the student stops editing.
+  useEffect(() => {
+    if (!activeChapter || saved || loading) return;
+
+    const timer = setTimeout(() => {
+      void saveChapter();
+    }, 1500);
+
+    return () => clearTimeout(timer);
+  }, [
+    activeChapter?.id,
+    activeChapter?.title,
+    activeChapter?.content,
+    saved,
+    loading,
+  ]);
 
   async function exportWord(chapterId?: string) {
     if (!project || exporting || saving) return;
@@ -282,9 +323,8 @@ export default function ProjectWorkspace() {
 
       if (activeChapter?.id === chapter.id) {
         setActiveChapter(result.chapter);
+        setSaved(true);
       }
-
-      setSaved(true);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to rename chapter."
@@ -295,6 +335,11 @@ export default function ProjectWorkspace() {
   }
 
   async function deleteChapter(chapter: Chapter) {
+    if (activeChapter?.id === chapter.id && !saved) {
+      const successfullySaved = await saveChapter();
+      if (!successfullySaved) return;
+    }
+
     const confirmed = window.confirm(
       `Are you sure you want to delete "${chapter.title}"? This will permanently delete its content.`
     );
@@ -329,7 +374,7 @@ export default function ProjectWorkspace() {
         setActiveChapter(remaining.length > 0 ? remaining[0] : null);
       }
 
-      setSaved(false);
+      setSaved(true);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to delete chapter."
@@ -344,6 +389,11 @@ export default function ProjectWorkspace() {
     direction: "up" | "down"
   ) {
     if (reordering || saving || generating || exporting) return;
+
+    if (!saved && activeChapter) {
+      const successfullySaved = await saveChapter();
+      if (!successfullySaved) return;
+    }
 
     const currentIndex = chapters.findIndex(
       (chapter) => chapter.id === chapterId
@@ -403,7 +453,7 @@ export default function ProjectWorkspace() {
         }
       }
 
-      setSaved(false);
+      setSaved(true);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to reorder chapters."
@@ -415,6 +465,11 @@ export default function ProjectWorkspace() {
 
   async function generateChapter() {
     if (!activeChapter || !project) return;
+
+    if (!saved) {
+      const successfullySaved = await saveChapter();
+      if (!successfullySaved) return;
+    }
 
     const confirmed = window.confirm(
       "AI will create a first draft for this chapter. Existing chapter content will be replaced. Continue?"
@@ -564,8 +619,6 @@ Return the chapter draft directly, without introductory commentary.
         )}
 
         <div className="cm-studio-layout">
-          {/* COLLAPSIBLE CHAPTER SIDEBAR */}
-
           <aside
             className={`cm-studio-sidebar ${
               sidebarOpen ? "is-open" : "is-collapsed"
@@ -587,9 +640,7 @@ Return the chapter draft directly, without introductory commentary.
                 aria-label={
                   sidebarOpen ? "Collapse chapter sidebar" : "Expand chapter sidebar"
                 }
-                title={
-                  sidebarOpen ? "Collapse sidebar" : "Expand sidebar"
-                }
+                title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
               >
                 {sidebarOpen ? "←" : "→"}
               </button>
@@ -663,7 +714,17 @@ Return the chapter draft directly, without introductory commentary.
                         <button
                           type="button"
                           className="cm-studio-chapter-select"
-                          onClick={() => {
+                          disabled={saving}
+                          onClick={async () => {
+                            if (activeChapter?.id === chapter.id || saving) {
+                              return;
+                            }
+
+                            if (!saved && activeChapter) {
+                              const successfullySaved = await saveChapter();
+                              if (!successfullySaved) return;
+                            }
+
                             setActiveChapter(chapter);
                             setSaved(true);
                             setError("");
@@ -754,8 +815,6 @@ Return the chapter draft directly, without introductory commentary.
             )}
           </aside>
 
-          {/* MAIN WRITING AREA */}
-
           <section className="cm-studio-writing">
             {activeChapter ? (
               <>
@@ -771,13 +830,17 @@ Return the chapter draft directly, without introductory commentary.
                   </div>
 
                   <div className="cm-studio-save-status">
-                    {saved ? (
+                    {saving ? (
+                      <span className="cm-studio-unsaved">
+                        ◌ Saving changes...
+                      </span>
+                    ) : saved ? (
                       <span className="cm-studio-saved">
                         ✓ All changes saved
                       </span>
                     ) : (
                       <span className="cm-studio-unsaved">
-                        ● Unsaved changes
+                        ● Changes pending...
                       </span>
                     )}
                   </div>
@@ -807,9 +870,11 @@ Return the chapter draft directly, without introductory commentary.
 
                 <div className="cm-studio-editor-footer">
                   <span>
-                    {saved
-                      ? "Your chapter is up to date."
-                      : "Remember to save your latest changes."}
+                    {saving
+                      ? "Saving your latest changes..."
+                      : saved
+                        ? "Your chapter is up to date."
+                        : "Your changes will be saved automatically."}
                   </span>
 
                   <div>
@@ -854,8 +919,6 @@ Return the chapter draft directly, without introductory commentary.
               </div>
             )}
           </section>
-
-          {/* COMPACT PROJECT ASSISTANT PANEL */}
 
           <aside className="cm-studio-assistant">
             <div className="cm-side-card">
