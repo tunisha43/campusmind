@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import ProjectEditor from "@/components/ProjectEditor";
 
 type Project = {
   id: string;
@@ -122,6 +123,7 @@ export default function ProjectWorkspace() {
     const updated = { ...activeChapter, [field]: value };
 
     setActiveChapter(updated);
+
     setChapters((previous) =>
       previous.map((chapter) =>
         chapter.id === updated.id ? updated : chapter
@@ -157,6 +159,7 @@ export default function ProjectWorkspace() {
       }
 
       setActiveChapter(result.chapter);
+
       setChapters((previous) =>
         previous.map((chapter) =>
           chapter.id === result.chapter.id ? result.chapter : chapter
@@ -274,8 +277,10 @@ export default function ProjectWorkspace() {
     }
   }
 
-  // Move a chapter up or down and save the new order.
-  async function moveChapter(chapterId: string, direction: "up" | "down") {
+  async function moveChapter(
+    chapterId: string,
+    direction: "up" | "down"
+  ) {
     if (reordering || saving || generating) return;
 
     const currentIndex = chapters.findIndex(
@@ -411,6 +416,7 @@ Return the chapter draft directly, without introductory commentary.
       };
 
       setActiveChapter(updated);
+
       setChapters((previous) =>
         previous.map((chapter) =>
           chapter.id === updated.id ? updated : chapter
@@ -464,6 +470,7 @@ Return the chapter draft directly, without introductory commentary.
           <div>
             <p className="cm-page-kicker">PROJECT WORKSPACE</p>
             <h1>{project.title}</h1>
+
             <div className="cm-workspace-meta">
               <span>
                 {project.qualification_level === "masters"
@@ -472,6 +479,7 @@ Return the chapter draft directly, without introductory commentary.
                     ? "PhD"
                     : "Undergraduate"}
               </span>
+
               <span>{chapters.length} chapters</span>
             </div>
           </div>
@@ -540,6 +548,7 @@ Return the chapter draft directly, without introductory commentary.
                 <p>
                   Add your first chapter to start organising your research.
                 </p>
+
                 <button
                   className="cm-primary-button"
                   onClick={() => setShowChapterForm(true)}
@@ -551,7 +560,8 @@ Return the chapter draft directly, without introductory commentary.
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "minmax(150px, 0.65fr) minmax(0, 1.5fr)",
+                  gridTemplateColumns:
+                    "minmax(150px, 0.65fr) minmax(0, 1.5fr)",
                   minHeight: 520,
                 }}
               >
@@ -589,9 +599,12 @@ Return the chapter draft directly, without introductory commentary.
                           cursor: "pointer",
                         }}
                       >
-                        <strong style={{ display: "block", fontSize: 10 }}>
+                        <strong
+                          style={{ display: "block", fontSize: 10 }}
+                        >
                           Chapter {chapter.chapter_number}
                         </strong>
+
                         <span
                           style={{
                             display: "block",
@@ -604,7 +617,6 @@ Return the chapter draft directly, without introductory commentary.
                         </span>
                       </button>
 
-                      {/* Chapter ordering controls */}
                       <div
                         style={{
                           display: "flex",
@@ -619,7 +631,10 @@ Return the chapter draft directly, without introductory commentary.
                           aria-label={`Move ${chapter.title} up`}
                           onClick={() => moveChapter(chapter.id, "up")}
                           disabled={
-                            index === 0 || reordering || saving || generating
+                            index === 0 ||
+                            reordering ||
+                            saving ||
+                            generating
                           }
                           style={{
                             border: "1px solid #ded3cc",
@@ -706,11 +721,15 @@ Return the chapter draft directly, without introductory commentary.
                   >
                     <div className="cm-editor-header">
                       <span>CHAPTER EDITOR</span>
+
                       {saved && (
                         <span className="cm-saved">✓ Saved</span>
                       )}
+
                       {reordering && (
-                        <span style={{ fontSize: 11, color: "#766b65" }}>
+                        <span
+                          style={{ fontSize: 11, color: "#766b65" }}
+                        >
                           Updating order...
                         </span>
                       )}
@@ -719,6 +738,7 @@ Return the chapter draft directly, without introductory commentary.
                     <div style={{ padding: 16 }}>
                       <label className="cm-field">
                         <span>Chapter title</span>
+
                         <input
                           value={activeChapter.title}
                           onChange={(e) =>
@@ -728,14 +748,15 @@ Return the chapter draft directly, without introductory commentary.
                       </label>
                     </div>
 
-                    <textarea
-                      className="cm-editor"
-                      value={activeChapter.content || ""}
-                      onChange={(e) =>
-                        updateActiveChapter("content", e.target.value)
-                      }
-                      placeholder="Start writing your chapter here, or use CampusMind AI to create a first draft..."
-                    />
+                    <div style={{ padding: "0 16px 16px" }}>
+                      <ProjectEditor
+                        key={activeChapter.id}
+                        content={activeChapter.content || ""}
+                        onChange={(content) =>
+                          updateActiveChapter("content", content)
+                        }
+                      />
+                    </div>
 
                     <div
                       style={{
@@ -780,7 +801,8 @@ Return the chapter draft directly, without introductory commentary.
               </div>
 
               <p>
-                {project.description || "No project description provided."}
+                {project.description ||
+                  "No project description provided."}
               </p>
 
               <div className="cm-side-detail">
@@ -793,9 +815,11 @@ Return the chapter draft directly, without introductory commentary.
               <div className="cm-side-ai-icon">✦</div>
               <p className="cm-page-kicker">CAMPUSMIND AI</p>
               <h2>Need help writing this chapter?</h2>
+
               <p>
-                Generate an academic first draft based on your project topic
-                and qualification level. You can edit the result before saving.
+                Generate an academic first draft based on your project
+                topic and qualification level. You can edit the result
+                before saving.
               </p>
 
               <button
