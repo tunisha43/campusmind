@@ -39,6 +39,7 @@ export default function ProjectWorkspace() {
 
   const [newChapterTitle, setNewChapterTitle] = useState("");
   const [showChapterForm, setShowChapterForm] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
 
   async function loadWorkspace() {
     try {
@@ -109,6 +110,7 @@ export default function ProjectWorkspace() {
       setActiveChapter(result.chapter);
       setNewChapterTitle("");
       setShowChapterForm(false);
+      setSaved(true);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to create chapter."
@@ -182,7 +184,6 @@ export default function ProjectWorkspace() {
   async function exportWord(chapterId?: string) {
     if (!project || exporting || saving) return;
 
-    // Save the active chapter before exporting to include the latest edits.
     if (activeChapter && !saved) {
       const successfullySaved = await saveChapter();
 
@@ -232,9 +233,7 @@ export default function ProjectWorkspace() {
       URL.revokeObjectURL(objectUrl);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Word export failed."
+        err instanceof Error ? err.message : "Word export failed."
       );
     } finally {
       setExporting(false);
@@ -308,9 +307,7 @@ export default function ProjectWorkspace() {
     try {
       const response = await fetch(
         `/api/projects/${projectId}/chapters/${chapter.id}`,
-        {
-          method: "DELETE",
-        }
+        { method: "DELETE" }
       );
 
       const result = await response.json();
@@ -522,7 +519,7 @@ Return the chapter draft directly, without introductory commentary.
   }
 
   return (
-    <main className="cm-module-page">
+    <main className="cm-module-page cm-project-studio">
       <header className="cm-module-topbar">
         <a href="/projects" className="cm-back-link">
           ← All projects
@@ -531,7 +528,7 @@ Return the chapter draft directly, without introductory commentary.
       </header>
 
       <div className="cm-workspace">
-        <div className="cm-workspace-heading">
+        <div className="cm-workspace-heading cm-studio-heading">
           <div>
             <p className="cm-page-kicker">PROJECT WORKSPACE</p>
             <h1>{project.title}</h1>
@@ -544,7 +541,6 @@ Return the chapter draft directly, without introductory commentary.
                     ? "PhD"
                     : "Undergraduate"}
               </span>
-
               <span>{chapters.length} chapters</span>
             </div>
           </div>
@@ -567,323 +563,301 @@ Return the chapter draft directly, without introductory commentary.
           </div>
         )}
 
-        <div className="cm-workspace-grid">
-          <section className="cm-editor-card">
-            <div className="cm-editor-header">
-              <div>
-                <span>CHAPTERS</span>
-              </div>
+        <div className="cm-studio-layout">
+          {/* COLLAPSIBLE CHAPTER SIDEBAR */}
+
+          <aside
+            className={`cm-studio-sidebar ${
+              sidebarOpen ? "is-open" : "is-collapsed"
+            }`}
+          >
+            <div className="cm-studio-sidebar-header">
+              {sidebarOpen && (
+                <div>
+                  <span className="cm-studio-eyebrow">DOCUMENT OUTLINE</span>
+                  <h2>Chapters</h2>
+                  <p>{chapters.length} sections in this project</p>
+                </div>
+              )}
 
               <button
-                className="cm-secondary-button compact"
-                onClick={() => setShowChapterForm(!showChapterForm)}
+                type="button"
+                className="cm-sidebar-toggle"
+                onClick={() => setSidebarOpen(!sidebarOpen)}
+                aria-label={
+                  sidebarOpen ? "Collapse chapter sidebar" : "Expand chapter sidebar"
+                }
+                title={
+                  sidebarOpen ? "Collapse sidebar" : "Expand sidebar"
+                }
               >
-                + Add chapter
+                {sidebarOpen ? "←" : "→"}
               </button>
             </div>
 
-            {showChapterForm && (
-              <form
-                onSubmit={addChapter}
-                style={{
-                  padding: 15,
-                  borderBottom: "1px solid #eee4df",
-                  display: "flex",
-                  gap: 8,
-                  flexWrap: "wrap",
-                }}
-              >
-                <input
-                  value={newChapterTitle}
-                  onChange={(e) => setNewChapterTitle(e.target.value)}
-                  placeholder="e.g. Introduction"
-                  required
-                  style={{
-                    flex: 1,
-                    minWidth: 150,
-                    padding: 10,
-                    border: "1px solid #ded3cc",
-                    borderRadius: 8,
-                  }}
-                />
-
+            {sidebarOpen && (
+              <>
                 <button
-                  type="submit"
-                  className="cm-primary-button compact"
-                  disabled={saving || reordering || exporting}
+                  type="button"
+                  className="cm-add-chapter-button"
+                  onClick={() => setShowChapterForm(!showChapterForm)}
                 >
-                  {saving ? "Adding..." : "Add"}
+                  + Add new chapter
                 </button>
-              </form>
-            )}
 
-            {chapters.length === 0 ? (
-              <div className="cm-module-empty">
-                <div className="cm-big-empty-icon">📖</div>
-                <h3>Your chapters will appear here</h3>
-                <p>
-                  Add your first chapter to start organising your research.
-                </p>
-
-                <button
-                  className="cm-primary-button"
-                  onClick={() => setShowChapterForm(true)}
-                >
-                  Add first chapter
-                </button>
-              </div>
-            ) : (
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns:
-                    "minmax(150px, 0.65fr) minmax(0, 1.5fr)",
-                  minHeight: 520,
-                }}
-              >
-                <div
-                  style={{
-                    borderRight: "1px solid #eee4df",
-                    background: "#fffaf7",
-                  }}
-                >
-                  {chapters.map((chapter, index) => (
-                    <div
-                      key={chapter.id}
-                      style={{
-                        padding: "10px 8px",
-                        borderBottom: "1px solid #eee4df",
-                        background:
-                          activeChapter?.id === chapter.id
-                            ? "#f9e9e7"
-                            : "transparent",
-                      }}
-                    >
-                      <button
-                        onClick={() => {
-                          setActiveChapter(chapter);
-                          setSaved(false);
-                          setError("");
-                        }}
-                        style={{
-                          width: "100%",
-                          textAlign: "left",
-                          padding: "5px 4px",
-                          border: 0,
-                          background: "transparent",
-                          color: "#302824",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <strong
-                          style={{ display: "block", fontSize: 10 }}
-                        >
-                          Chapter {chapter.chapter_number}
-                        </strong>
-
-                        <span
-                          style={{
-                            display: "block",
-                            fontSize: 11,
-                            marginTop: 5,
-                            lineHeight: 1.5,
-                          }}
-                        >
-                          {chapter.title}
-                        </span>
-                      </button>
-
-                      <div
-                        style={{
-                          display: "flex",
-                          gap: 5,
-                          marginTop: 8,
-                          paddingLeft: 4,
-                        }}
-                      >
-                        <button
-                          type="button"
-                          title="Move chapter up"
-                          aria-label={`Move ${chapter.title} up`}
-                          onClick={() => moveChapter(chapter.id, "up")}
-                          disabled={
-                            index === 0 ||
-                            reordering ||
-                            saving ||
-                            generating ||
-                            exporting
-                          }
-                          style={{
-                            border: "1px solid #ded3cc",
-                            background: "#fff",
-                            borderRadius: 5,
-                            padding: "4px 8px",
-                            fontSize: 11,
-                            cursor: "pointer",
-                            opacity: index === 0 ? 0.35 : 1,
-                          }}
-                        >
-                          ↑
-                        </button>
-
-                        <button
-                          type="button"
-                          title="Move chapter down"
-                          aria-label={`Move ${chapter.title} down`}
-                          onClick={() => moveChapter(chapter.id, "down")}
-                          disabled={
-                            index === chapters.length - 1 ||
-                            reordering ||
-                            saving ||
-                            generating ||
-                            exporting
-                          }
-                          style={{
-                            border: "1px solid #ded3cc",
-                            background: "#fff",
-                            borderRadius: 5,
-                            padding: "4px 8px",
-                            fontSize: 11,
-                            cursor: "pointer",
-                            opacity:
-                              index === chapters.length - 1 ? 0.35 : 1,
-                          }}
-                        >
-                          ↓
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => renameChapter(chapter)}
-                          disabled={saving || reordering || exporting}
-                          style={{
-                            border: "1px solid #ded3cc",
-                            background: "#fff",
-                            borderRadius: 5,
-                            padding: "4px 7px",
-                            fontSize: 10,
-                            cursor: "pointer",
-                          }}
-                        >
-                          Rename
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => deleteChapter(chapter)}
-                          disabled={saving || reordering || exporting}
-                          style={{
-                            border: "1px solid #e7c5c1",
-                            color: "#a12c26",
-                            background: "#fff",
-                            borderRadius: 5,
-                            padding: "4px 7px",
-                            fontSize: 10,
-                            cursor: "pointer",
-                          }}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {activeChapter && (
-                  <div
-                    style={{
-                      minWidth: 0,
-                      display: "flex",
-                      flexDirection: "column",
-                    }}
+                {showChapterForm && (
+                  <form
+                    onSubmit={addChapter}
+                    className="cm-studio-add-form"
                   >
-                    <div className="cm-editor-header">
-                      <span>CHAPTER EDITOR</span>
+                    <input
+                      value={newChapterTitle}
+                      onChange={(e) =>
+                        setNewChapterTitle(e.target.value)
+                      }
+                      placeholder="Enter chapter title"
+                      required
+                      maxLength={200}
+                    />
 
-                      {saved && (
-                        <span className="cm-saved">✓ Saved</span>
-                      )}
-
-                      {reordering && (
-                        <span
-                          style={{ fontSize: 11, color: "#766b65" }}
-                        >
-                          Updating order...
-                        </span>
-                      )}
-                    </div>
-
-                    <div style={{ padding: 16 }}>
-                      <label className="cm-field">
-                        <span>Chapter title</span>
-
-                        <input
-                          value={activeChapter.title}
-                          onChange={(e) =>
-                            updateActiveChapter("title", e.target.value)
-                          }
-                        />
-                      </label>
-                    </div>
-
-                    <div style={{ padding: "0 16px 16px" }}>
-                      <ProjectEditor
-                        key={activeChapter.id}
-                        content={activeChapter.content || ""}
-                        onChange={(content) =>
-                          updateActiveChapter("content", content)
-                        }
-                      />
-                    </div>
-
-                    <div
-                      style={{
-                        padding: 12,
-                        borderTop: "1px solid #eee4df",
-                        display: "flex",
-                        justifyContent: "flex-end",
-                        gap: 8,
-                        flexWrap: "wrap",
-                      }}
-                    >
+                    <div>
                       <button
-                        type="button"
-                        className="cm-secondary-button"
-                        onClick={() => exportWord(activeChapter.id)}
-                        disabled={exporting || saving || reordering}
-                      >
-                        {exporting ? "Preparing..." : "↓ Export chapter"}
-                      </button>
-
-                      <button
-                        className="cm-primary-button"
-                        onClick={saveChapter}
+                        type="submit"
+                        className="cm-primary-button compact"
                         disabled={saving || reordering || exporting}
                       >
-                        {saving ? "Saving..." : "Save chapter"}
+                        {saving ? "Adding..." : "Create chapter"}
+                      </button>
+
+                      <button
+                        type="button"
+                        className="cm-studio-cancel"
+                        onClick={() => {
+                          setShowChapterForm(false);
+                          setNewChapterTitle("");
+                        }}
+                      >
+                        Cancel
                       </button>
                     </div>
-                  </div>
+                  </form>
                 )}
 
-                {!activeChapter && (
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      padding: 20,
-                      color: "#766b65",
-                    }}
-                  >
-                    Select a chapter to begin.
-                  </div>
+                <div className="cm-studio-chapter-list">
+                  {chapters.length === 0 ? (
+                    <div className="cm-studio-no-chapters">
+                      <span>📖</span>
+                      <p>No chapters yet.</p>
+                      <small>Create your first chapter to begin.</small>
+                    </div>
+                  ) : (
+                    chapters.map((chapter, index) => (
+                      <div
+                        key={chapter.id}
+                        className={`cm-studio-chapter ${
+                          activeChapter?.id === chapter.id
+                            ? "active"
+                            : ""
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          className="cm-studio-chapter-select"
+                          onClick={() => {
+                            setActiveChapter(chapter);
+                            setSaved(true);
+                            setError("");
+                          }}
+                        >
+                          <span className="cm-studio-chapter-number">
+                            {String(chapter.chapter_number).padStart(2, "0")}
+                          </span>
+
+                          <span className="cm-studio-chapter-name">
+                            <strong>Chapter {chapter.chapter_number}</strong>
+                            <small>{chapter.title}</small>
+                          </span>
+
+                          {activeChapter?.id === chapter.id && (
+                            <span className="cm-studio-active-dot" />
+                          )}
+                        </button>
+
+                        <div className="cm-studio-chapter-actions">
+                          <button
+                            type="button"
+                            title="Move chapter up"
+                            aria-label={`Move ${chapter.title} up`}
+                            onClick={() => moveChapter(chapter.id, "up")}
+                            disabled={
+                              index === 0 ||
+                              reordering ||
+                              saving ||
+                              generating ||
+                              exporting
+                            }
+                          >
+                            ↑
+                          </button>
+
+                          <button
+                            type="button"
+                            title="Move chapter down"
+                            aria-label={`Move ${chapter.title} down`}
+                            onClick={() => moveChapter(chapter.id, "down")}
+                            disabled={
+                              index === chapters.length - 1 ||
+                              reordering ||
+                              saving ||
+                              generating ||
+                              exporting
+                            }
+                          >
+                            ↓
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => renameChapter(chapter)}
+                            disabled={saving || reordering || exporting}
+                          >
+                            Rename
+                          </button>
+
+                          <button
+                            type="button"
+                            className="delete"
+                            onClick={() => deleteChapter(chapter)}
+                            disabled={saving || reordering || exporting}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                {reordering && (
+                  <p className="cm-studio-sidebar-note">
+                    Updating chapter order...
+                  </p>
                 )}
+              </>
+            )}
+
+            {!sidebarOpen && (
+              <div className="cm-studio-collapsed-count">
+                <span>{chapters.length}</span>
+                <small>Chapters</small>
+              </div>
+            )}
+          </aside>
+
+          {/* MAIN WRITING AREA */}
+
+          <section className="cm-studio-writing">
+            {activeChapter ? (
+              <>
+                <div className="cm-studio-writing-header">
+                  <div className="cm-studio-writing-title">
+                    <span className="cm-studio-eyebrow">
+                      CURRENTLY EDITING
+                    </span>
+                    <h2>{activeChapter.title}</h2>
+                    <p>
+                      Chapter {activeChapter.chapter_number} of {chapters.length}
+                    </p>
+                  </div>
+
+                  <div className="cm-studio-save-status">
+                    {saved ? (
+                      <span className="cm-studio-saved">
+                        ✓ All changes saved
+                      </span>
+                    ) : (
+                      <span className="cm-studio-unsaved">
+                        ● Unsaved changes
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="cm-studio-editor-content">
+                  <label className="cm-field">
+                    <span>Chapter title</span>
+                    <input
+                      value={activeChapter.title}
+                      onChange={(e) =>
+                        updateActiveChapter("title", e.target.value)
+                      }
+                    />
+                  </label>
+
+                  <div className="cm-studio-editor">
+                    <ProjectEditor
+                      key={activeChapter.id}
+                      content={activeChapter.content || ""}
+                      onChange={(content) =>
+                        updateActiveChapter("content", content)
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="cm-studio-editor-footer">
+                  <span>
+                    {saved
+                      ? "Your chapter is up to date."
+                      : "Remember to save your latest changes."}
+                  </span>
+
+                  <div>
+                    <button
+                      type="button"
+                      className="cm-secondary-button"
+                      onClick={() => exportWord(activeChapter.id)}
+                      disabled={exporting || saving || reordering}
+                    >
+                      {exporting ? "Preparing..." : "↓ Export chapter"}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="cm-primary-button"
+                      onClick={saveChapter}
+                      disabled={saving || reordering || exporting || saved}
+                    >
+                      {saving ? "Saving..." : "Save chapter"}
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="cm-studio-empty-editor">
+                <div>📖</div>
+                <h2>Your writing space is ready</h2>
+                <p>
+                  Add a chapter or select an existing chapter from the
+                  sidebar to begin writing.
+                </p>
+                <button
+                  type="button"
+                  className="cm-primary-button"
+                  onClick={() => {
+                    setSidebarOpen(true);
+                    setShowChapterForm(true);
+                  }}
+                >
+                  + Create your first chapter
+                </button>
               </div>
             )}
           </section>
 
-          <aside className="cm-assignment-side">
+          {/* COMPACT PROJECT ASSISTANT PANEL */}
+
+          <aside className="cm-studio-assistant">
             <div className="cm-side-card">
               <div className="cm-side-title">
                 <h2>Project information</h2>
@@ -898,27 +872,33 @@ Return the chapter draft directly, without introductory commentary.
                 <span>Qualification</span>
                 <strong>{project.qualification_level}</strong>
               </div>
+
+              <div className="cm-side-detail">
+                <span>Project type</span>
+                <strong>{project.project_type || "Not specified"}</strong>
+              </div>
             </div>
 
             <div className="cm-side-ai">
               <div className="cm-side-ai-icon">✦</div>
               <p className="cm-page-kicker">CAMPUSMIND AI</p>
-              <h2>Need help writing this chapter?</h2>
+              <h2>Writing assistant</h2>
 
               <p>
-                Generate an academic first draft based on your project
-                topic and qualification level. You can edit the result
-                before saving.
+                Need help getting started? Generate an academic first
+                draft for the chapter you are currently working on.
               </p>
 
               <button
+                type="button"
                 className="cm-primary-button full"
                 onClick={generateChapter}
                 disabled={
                   !activeChapter ||
                   generating ||
                   reordering ||
-                  exporting
+                  exporting ||
+                  saving
                 }
               >
                 {generating
@@ -934,6 +914,522 @@ Return the chapter draft directly, without introductory commentary.
           </aside>
         </div>
       </div>
+
+      <style jsx>{`
+        .cm-studio-layout {
+          display: grid;
+          grid-template-columns: 255px minmax(0, 1fr) 245px;
+          gap: 16px;
+          align-items: start;
+          margin-top: 24px;
+          min-width: 0;
+        }
+
+        .cm-studio-sidebar,
+        .cm-studio-writing,
+        .cm-studio-assistant {
+          min-width: 0;
+          background: #fff;
+          border: 1px solid #eee4df;
+          border-radius: 14px;
+          overflow: hidden;
+        }
+
+        .cm-studio-sidebar {
+          position: sticky;
+          top: 18px;
+        }
+
+        .cm-studio-sidebar.is-collapsed {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          min-height: 160px;
+        }
+
+        .cm-studio-sidebar-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          padding: 18px 15px;
+          border-bottom: 1px solid #eee4df;
+        }
+
+        .cm-studio-sidebar.is-collapsed .cm-studio-sidebar-header {
+          border-bottom: 0;
+          justify-content: center;
+          padding: 12px;
+        }
+
+        .cm-studio-eyebrow {
+          display: block;
+          color: #a16b5c;
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 1.1px;
+        }
+
+        .cm-studio-sidebar-header h2 {
+          margin: 5px 0 3px;
+          font-size: 18px;
+          color: #302824;
+        }
+
+        .cm-studio-sidebar-header p {
+          margin: 0;
+          color: #887b74;
+          font-size: 11px;
+        }
+
+        .cm-sidebar-toggle {
+          flex-shrink: 0;
+          width: 32px;
+          height: 32px;
+          border: 1px solid #eaded8;
+          border-radius: 8px;
+          background: #fffaf7;
+          color: #633b32;
+          cursor: pointer;
+          font-size: 17px;
+        }
+
+        .cm-sidebar-toggle:hover {
+          background: #f8e9e5;
+        }
+
+        .cm-add-chapter-button {
+          display: block;
+          width: calc(100% - 24px);
+          margin: 12px;
+          padding: 10px;
+          border: 1px dashed #cda69a;
+          border-radius: 8px;
+          background: #fffaf7;
+          color: #813e32;
+          font-weight: 700;
+          font-size: 12px;
+          cursor: pointer;
+        }
+
+        .cm-add-chapter-button:hover {
+          background: #f9e9e5;
+        }
+
+        .cm-studio-add-form {
+          padding: 12px;
+          background: #fffaf7;
+          border-top: 1px solid #eee4df;
+          border-bottom: 1px solid #eee4df;
+        }
+
+        .cm-studio-add-form input {
+          width: 100%;
+          box-sizing: border-box;
+          padding: 10px;
+          border: 1px solid #ded3cc;
+          border-radius: 7px;
+          background: white;
+          font-size: 12px;
+          margin-bottom: 9px;
+        }
+
+        .cm-studio-add-form > div {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+
+        .cm-studio-cancel {
+          border: 0;
+          background: transparent;
+          color: #766b65;
+          cursor: pointer;
+          font-size: 12px;
+        }
+
+        .cm-studio-chapter {
+          padding: 10px 12px;
+          border-bottom: 1px solid #f1eae6;
+          border-left: 3px solid transparent;
+        }
+
+        .cm-studio-chapter.active {
+          background: #fff5f2;
+          border-left-color: #9d3d30;
+        }
+
+        .cm-studio-chapter-select {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 10px;
+          padding: 5px 0;
+          border: 0;
+          background: transparent;
+          text-align: left;
+          cursor: pointer;
+          color: #302824;
+        }
+
+        .cm-studio-chapter-number {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          width: 32px;
+          height: 32px;
+          border-radius: 8px;
+          background: #f5efeb;
+          color: #805447;
+          font-size: 11px;
+          font-weight: 800;
+        }
+
+        .cm-studio-chapter.active .cm-studio-chapter-number {
+          background: #8e3c31;
+          color: white;
+        }
+
+        .cm-studio-chapter-name {
+          flex: 1;
+          min-width: 0;
+        }
+
+        .cm-studio-chapter-name strong {
+          display: block;
+          font-size: 10px;
+          color: #9a6d60;
+          margin-bottom: 4px;
+        }
+
+        .cm-studio-chapter-name small {
+          display: block;
+          overflow-wrap: anywhere;
+          font-size: 12px;
+          line-height: 1.4;
+          color: #302824;
+        }
+
+        .cm-studio-active-dot {
+          width: 7px;
+          height: 7px;
+          flex-shrink: 0;
+          border-radius: 50%;
+          background: #a14335;
+        }
+
+        .cm-studio-chapter-actions {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 5px;
+          margin: 8px 0 0 41px;
+        }
+
+        .cm-studio-chapter-actions button {
+          padding: 4px 6px;
+          border: 1px solid #e8ded8;
+          border-radius: 5px;
+          background: #fff;
+          color: #67564e;
+          font-size: 10px;
+          cursor: pointer;
+        }
+
+        .cm-studio-chapter-actions button:hover:not(:disabled) {
+          background: #f8eee9;
+        }
+
+        .cm-studio-chapter-actions button.delete {
+          color: #a12c26;
+          border-color: #e7c5c1;
+        }
+
+        .cm-studio-chapter-actions button:disabled {
+          opacity: 0.35;
+          cursor: not-allowed;
+        }
+
+        .cm-studio-no-chapters {
+          padding: 28px 15px;
+          text-align: center;
+          color: #776b64;
+        }
+
+        .cm-studio-no-chapters span {
+          font-size: 25px;
+        }
+
+        .cm-studio-no-chapters p {
+          margin: 8px 0 4px;
+          font-size: 13px;
+          font-weight: 700;
+        }
+
+        .cm-studio-no-chapters small {
+          font-size: 11px;
+        }
+
+        .cm-studio-sidebar-note {
+          padding: 0 14px 12px;
+          color: #887b74;
+          font-size: 10px;
+        }
+
+        .cm-studio-collapsed-count {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 5px;
+          margin-top: 12px;
+        }
+
+        .cm-studio-collapsed-count span {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          border-radius: 9px;
+          background: #f8e9e5;
+          color: #813e32;
+          font-size: 13px;
+          font-weight: 800;
+        }
+
+        .cm-studio-collapsed-count small {
+          color: #887b74;
+          font-size: 9px;
+        }
+
+        .cm-studio-writing {
+          min-height: 680px;
+          display: flex;
+          flex-direction: column;
+        }
+
+        .cm-studio-writing-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 20px 22px;
+          border-bottom: 1px solid #eee4df;
+          background: #fff;
+        }
+
+        .cm-studio-writing-title h2 {
+          margin: 5px 0 4px;
+          color: #302824;
+          font-size: 21px;
+          overflow-wrap: anywhere;
+        }
+
+        .cm-studio-writing-title p {
+          margin: 0;
+          color: #887b74;
+          font-size: 11px;
+        }
+
+        .cm-studio-save-status {
+          flex-shrink: 0;
+          font-size: 11px;
+        }
+
+        .cm-studio-saved {
+          color: #31805a;
+        }
+
+        .cm-studio-unsaved {
+          color: #b0782f;
+        }
+
+        .cm-studio-editor-content {
+          padding: 22px;
+          flex: 1;
+          min-width: 0;
+        }
+
+        .cm-studio-editor-content > .cm-field {
+          max-width: 600px;
+          margin-bottom: 20px;
+        }
+
+        .cm-studio-editor {
+          width: 100%;
+          min-width: 0;
+        }
+
+        .cm-studio-editor-footer {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          padding: 15px 22px;
+          border-top: 1px solid #eee4df;
+          background: #fffdfb;
+        }
+
+        .cm-studio-editor-footer > span {
+          color: #887b74;
+          font-size: 11px;
+        }
+
+        .cm-studio-editor-footer > div {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+
+        .cm-studio-editor-footer button:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+
+        .cm-studio-empty-editor {
+          display: flex;
+          flex: 1;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          min-height: 500px;
+          padding: 30px;
+          text-align: center;
+        }
+
+        .cm-studio-empty-editor > div {
+          font-size: 42px;
+        }
+
+        .cm-studio-empty-editor h2 {
+          margin: 15px 0 8px;
+          color: #302824;
+        }
+
+        .cm-studio-empty-editor p {
+          max-width: 340px;
+          margin: 0 0 20px;
+          color: #887b74;
+          font-size: 13px;
+          line-height: 1.7;
+        }
+
+        .cm-studio-assistant {
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+          padding: 12px;
+          background: #fffaf7;
+        }
+
+        .cm-studio-assistant .cm-side-card,
+        .cm-studio-assistant .cm-side-ai {
+          margin: 0;
+        }
+
+        .cm-studio-assistant .cm-side-card {
+          padding: 15px;
+        }
+
+        .cm-studio-assistant .cm-side-ai {
+          padding: 17px 14px;
+        }
+
+        .cm-studio-assistant .cm-side-ai h2 {
+          font-size: 18px;
+        }
+
+        .cm-studio-assistant .cm-side-ai p {
+          font-size: 12px;
+          line-height: 1.65;
+        }
+
+        .cm-studio-heading {
+          gap: 16px;
+        }
+
+        @media (max-width: 1150px) {
+          .cm-studio-layout {
+            grid-template-columns: 235px minmax(0, 1fr);
+          }
+
+          .cm-studio-assistant {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+
+        @media (max-width: 700px) {
+          .cm-studio-layout {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 12px;
+            margin-top: 16px;
+          }
+
+          .cm-studio-sidebar {
+            position: static;
+          }
+
+          .cm-studio-sidebar.is-collapsed {
+            min-height: auto;
+          }
+
+          .cm-studio-sidebar.is-collapsed .cm-studio-sidebar-header {
+            justify-content: space-between;
+            width: 100%;
+            box-sizing: border-box;
+          }
+
+          .cm-studio-collapsed-count {
+            display: none;
+          }
+
+          .cm-studio-writing {
+            min-height: 560px;
+          }
+
+          .cm-studio-writing-header {
+            align-items: flex-start;
+            flex-direction: column;
+            padding: 16px;
+          }
+
+          .cm-studio-editor-content {
+            padding: 14px;
+          }
+
+          .cm-studio-editor-footer {
+            align-items: stretch;
+            flex-direction: column;
+            padding: 14px;
+          }
+
+          .cm-studio-editor-footer > div {
+            width: 100%;
+          }
+
+          .cm-studio-editor-footer button {
+            flex: 1;
+          }
+
+          .cm-studio-assistant {
+            grid-column: auto;
+            grid-template-columns: minmax(0, 1fr);
+          }
+
+          .cm-studio-heading {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+
+          .cm-studio-heading > button {
+            width: 100%;
+          }
+        }
+      `}</style>
     </main>
   );
 }
