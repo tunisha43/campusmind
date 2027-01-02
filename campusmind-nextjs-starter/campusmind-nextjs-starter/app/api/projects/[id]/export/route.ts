@@ -44,7 +44,7 @@ function htmlToParagraphs(html: string): Paragraph[] {
 
   let runs: TextRun[] = [];
   let style: TextStyle = {};
-  let alignment = AlignmentType.LEFT;
+  let alignment: AlignmentType = AlignmentType.LEFT;
   let paragraphType: "normal" | "h1" | "h2" | "h3" = "normal";
   let listType: "none" | "bullet" | "number" = "none";
   let listCounter = 0;
