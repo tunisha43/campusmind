@@ -31,6 +31,7 @@ export default function ProjectWorkspace() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [reordering, setReordering] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
@@ -62,12 +63,9 @@ export default function ProjectWorkspace() {
 
       const loadedChapters = chapterResult.chapters || [];
       setChapters(loadedChapters);
-
-      if (loadedChapters.length > 0) {
-        setActiveChapter(loadedChapters[0]);
-      } else {
-        setActiveChapter(null);
-      }
+      setActiveChapter(
+        loadedChapters.length > 0 ? loadedChapters[0] : null
+      );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to load workspace."
@@ -175,7 +173,6 @@ export default function ProjectWorkspace() {
     }
   }
 
-  // Rename a chapter.
   async function renameChapter(chapter: Chapter) {
     const newTitle = window.prompt(
       "Enter the new chapter title:",
@@ -230,7 +227,6 @@ export default function ProjectWorkspace() {
     }
   }
 
-  // Delete a chapter.
   async function deleteChapter(chapter: Chapter) {
     const confirmed = window.confirm(
       `Are you sure you want to delete "${chapter.title}"? This will permanently delete its content.`
@@ -255,7 +251,6 @@ export default function ProjectWorkspace() {
         throw new Error(result.error || "Unable to delete chapter.");
       }
 
-      // Remove the deleted chapter and refresh the remaining chapter numbers.
       const remaining = chapters
         .filter((item) => item.id !== chapter.id)
         .map((item, index) => ({
@@ -276,6 +271,78 @@ export default function ProjectWorkspace() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  // Move a chapter up or down and save the new order.
+  async function moveChapter(chapterId: string, direction: "up" | "down") {
+    if (reordering || saving || generating) return;
+
+    const currentIndex = chapters.findIndex(
+      (chapter) => chapter.id === chapterId
+    );
+
+    if (currentIndex === -1) return;
+
+    const targetIndex =
+      direction === "up" ? currentIndex - 1 : currentIndex + 1;
+
+    if (targetIndex < 0 || targetIndex >= chapters.length) return;
+
+    const reordered = [...chapters];
+
+    [reordered[currentIndex], reordered[targetIndex]] = [
+      reordered[targetIndex],
+      reordered[currentIndex],
+    ];
+
+    const numberedChapters = reordered.map((chapter, index) => ({
+      ...chapter,
+      chapter_number: index + 1,
+    }));
+
+    setReordering(true);
+    setError("");
+
+    try {
+      const response = await fetch(
+        `/api/projects/${projectId}/chapters`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chapterIds: numberedChapters.map((chapter) => chapter.id),
+          }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to reorder chapters.");
+      }
+
+      const updatedChapters: Chapter[] = result.chapters;
+
+      setChapters(updatedChapters);
+
+      if (activeChapter) {
+        const updatedActive = updatedChapters.find(
+          (chapter) => chapter.id === activeChapter.id
+        );
+
+        if (updatedActive) {
+          setActiveChapter(updatedActive);
+        }
+      }
+
+      setSaved(false);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to reorder chapters."
+      );
+    } finally {
+      setReordering(false);
     }
   }
 
@@ -459,7 +526,7 @@ Return the chapter draft directly, without introductory commentary.
                 <button
                   type="submit"
                   className="cm-primary-button compact"
-                  disabled={saving}
+                  disabled={saving || reordering}
                 >
                   {saving ? "Adding..." : "Add"}
                 </button>
@@ -494,7 +561,7 @@ Return the chapter draft directly, without introductory commentary.
                     background: "#fffaf7",
                   }}
                 >
-                  {chapters.map((chapter) => (
+                  {chapters.map((chapter, index) => (
                     <div
                       key={chapter.id}
                       style={{
@@ -537,18 +604,65 @@ Return the chapter draft directly, without introductory commentary.
                         </span>
                       </button>
 
+                      {/* Chapter ordering controls */}
                       <div
                         style={{
                           display: "flex",
-                          gap: 6,
+                          gap: 5,
                           marginTop: 8,
                           paddingLeft: 4,
                         }}
                       >
                         <button
                           type="button"
+                          title="Move chapter up"
+                          aria-label={`Move ${chapter.title} up`}
+                          onClick={() => moveChapter(chapter.id, "up")}
+                          disabled={
+                            index === 0 || reordering || saving || generating
+                          }
+                          style={{
+                            border: "1px solid #ded3cc",
+                            background: "#fff",
+                            borderRadius: 5,
+                            padding: "4px 8px",
+                            fontSize: 11,
+                            cursor: "pointer",
+                            opacity: index === 0 ? 0.35 : 1,
+                          }}
+                        >
+                          ↑
+                        </button>
+
+                        <button
+                          type="button"
+                          title="Move chapter down"
+                          aria-label={`Move ${chapter.title} down`}
+                          onClick={() => moveChapter(chapter.id, "down")}
+                          disabled={
+                            index === chapters.length - 1 ||
+                            reordering ||
+                            saving ||
+                            generating
+                          }
+                          style={{
+                            border: "1px solid #ded3cc",
+                            background: "#fff",
+                            borderRadius: 5,
+                            padding: "4px 8px",
+                            fontSize: 11,
+                            cursor: "pointer",
+                            opacity:
+                              index === chapters.length - 1 ? 0.35 : 1,
+                          }}
+                        >
+                          ↓
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={() => renameChapter(chapter)}
-                          disabled={saving}
+                          disabled={saving || reordering}
                           style={{
                             border: "1px solid #ded3cc",
                             background: "#fff",
@@ -564,7 +678,7 @@ Return the chapter draft directly, without introductory commentary.
                         <button
                           type="button"
                           onClick={() => deleteChapter(chapter)}
-                          disabled={saving}
+                          disabled={saving || reordering}
                           style={{
                             border: "1px solid #e7c5c1",
                             color: "#a12c26",
@@ -594,6 +708,11 @@ Return the chapter draft directly, without introductory commentary.
                       <span>CHAPTER EDITOR</span>
                       {saved && (
                         <span className="cm-saved">✓ Saved</span>
+                      )}
+                      {reordering && (
+                        <span style={{ fontSize: 11, color: "#766b65" }}>
+                          Updating order...
+                        </span>
                       )}
                     </div>
 
@@ -629,7 +748,7 @@ Return the chapter draft directly, without introductory commentary.
                       <button
                         className="cm-primary-button"
                         onClick={saveChapter}
-                        disabled={saving}
+                        disabled={saving || reordering}
                       >
                         {saving ? "Saving..." : "Save chapter"}
                       </button>
@@ -682,7 +801,7 @@ Return the chapter draft directly, without introductory commentary.
               <button
                 className="cm-primary-button full"
                 onClick={generateChapter}
-                disabled={!activeChapter || generating}
+                disabled={!activeChapter || generating || reordering}
               >
                 {generating
                   ? "Generating draft..."
