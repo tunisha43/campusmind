@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
@@ -10,6 +11,7 @@ type RouteContext = {
   }>;
 };
 
+// Update or rename a chapter.
 export async function PATCH(
   request: NextRequest,
   context: RouteContext
@@ -45,6 +47,7 @@ export async function PATCH(
     }
 
     const body = await request.json();
+
     const updates: {
       title?: string;
       content?: string;
@@ -106,12 +109,137 @@ export async function PATCH(
       );
     }
 
-    return NextResponse.json({ chapter });
+    return NextResponse.json({
+      chapter,
+      message: "Chapter updated successfully.",
+    });
   } catch (error) {
     console.error("Chapter PATCH error:", error);
 
     return NextResponse.json(
       { error: "Something went wrong while saving." },
+      { status: 500 }
+    );
+  }
+}
+
+// Delete a chapter and update the remaining chapter numbers.
+export async function DELETE(
+  request: NextRequest,
+  context: RouteContext
+) {
+  try {
+    const { id, chapterId } = await context.params;
+    const supabase = await createClient();
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json(
+        { error: "Please sign in." },
+        { status: 401 }
+      );
+    }
+
+    const { data: project } = await supabase
+      .from("projects")
+      .select("id")
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (!project) {
+      return NextResponse.json(
+        { error: "Project not found." },
+        { status: 404 }
+      );
+    }
+
+    // Confirm that the chapter belongs to this project.
+    const { data: chapter, error: chapterLookupError } =
+      await supabase
+        .from("project_chapters")
+        .select("id")
+        .eq("id", chapterId)
+        .eq("project_id", id)
+        .maybeSingle();
+
+    if (chapterLookupError || !chapter) {
+      return NextResponse.json(
+        { error: "Chapter not found." },
+        { status: 404 }
+      );
+    }
+
+    const { error: deleteError } = await supabase
+      .from("project_chapters")
+      .delete()
+      .eq("id", chapterId)
+      .eq("project_id", id);
+
+    if (deleteError) {
+      console.error("Chapter deletion error:", deleteError);
+
+      return NextResponse.json(
+        { error: "Unable to delete this chapter." },
+        { status: 500 }
+      );
+    }
+
+    // Retrieve the remaining chapters in their current order.
+    const { data: remainingChapters, error: fetchError } =
+      await supabase
+        .from("project_chapters")
+        .select("id, chapter_number")
+        .eq("project_id", id)
+        .order("chapter_number", { ascending: true });
+
+    if (fetchError) {
+      console.error("Chapter renumbering retrieval error:", fetchError);
+
+      return NextResponse.json({
+        message: "Chapter deleted. Chapter numbers may need refreshing.",
+      });
+    }
+
+    // Renumber remaining chapters starting from Chapter 1.
+    for (let index = 0; index < (remainingChapters || []).length; index++) {
+      const remainingChapter = remainingChapters![index];
+      const newNumber = index + 1;
+
+      if (remainingChapter.chapter_number !== newNumber) {
+        const { error: updateError } = await supabase
+          .from("project_chapters")
+          .update({ chapter_number: newNumber })
+          .eq("id", remainingChapter.id)
+          .eq("project_id", id);
+
+        if (updateError) {
+          console.error("Chapter renumbering error:", updateError);
+
+          return NextResponse.json(
+            {
+              error:
+                "Chapter was deleted, but some chapter numbers could not be updated.",
+            },
+            { status: 500 }
+          );
+        }
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "Chapter deleted successfully.",
+    });
+  } catch (error) {
+    console.error("Chapter DELETE error:", error);
+
+    return NextResponse.json(
+      { error: "Something went wrong while deleting the chapter." },
       { status: 500 }
     );
   }
