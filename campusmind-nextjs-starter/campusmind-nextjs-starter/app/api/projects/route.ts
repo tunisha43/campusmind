@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
@@ -12,6 +13,33 @@ const projectTypes = [
   "dissertation",
   "other",
 ] as const;
+
+// Default project structures for each qualification level.
+const chapterStructures: Record<string, string[]> = {
+  undergraduate: [
+    "Introduction",
+    "Literature Review",
+    "Research Methodology",
+    "Data Presentation, Analysis and Discussion",
+    "Summary, Conclusion and Recommendations",
+  ],
+
+  masters: [
+    "Introduction",
+    "Literature Review and Theoretical Framework",
+    "Research Methodology",
+    "Results, Analysis and Discussion",
+    "Summary, Conclusions and Recommendations",
+  ],
+
+  phd: [
+    "Introduction",
+    "Critical Literature Review and Theoretical Framework",
+    "Research Methodology and Research Design",
+    "Results, Analysis and Discussion of Findings",
+    "Summary, Conclusions, Contributions to Knowledge and Recommendations",
+  ],
+};
 
 export async function GET() {
   try {
@@ -136,6 +164,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Create the project.
     const { data: project, error } = await supabase
       .from("projects")
       .insert({
@@ -151,7 +180,7 @@ export async function POST(request: NextRequest) {
       )
       .single();
 
-    if (error) {
+    if (error || !project) {
       console.error("Project creation error:", error);
 
       return NextResponse.json(
@@ -160,7 +189,50 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ project }, { status: 201 });
+    // Generate the appropriate chapter outline.
+    const chapterTitles = chapterStructures[qualification];
+
+    const chapters = chapterTitles.map((chapterTitle, index) => ({
+      project_id: project.id,
+      chapter_number: index + 1,
+      title: `Chapter ${index + 1}: ${chapterTitle}`,
+      content: "",
+      status: "draft",
+    }));
+
+    // Save all five chapters in Supabase.
+    const { data: savedChapters, error: chapterError } = await supabase
+      .from("project_chapters")
+      .insert(chapters)
+      .select("id, project_id, chapter_number, title, content, status");
+
+    if (chapterError) {
+      console.error("Automatic chapter creation error:", chapterError);
+
+      // Remove the project if its chapter outline could not be created.
+      await supabase
+        .from("projects")
+        .delete()
+        .eq("id", project.id)
+        .eq("user_id", user.id);
+
+      return NextResponse.json(
+        {
+          error:
+            "The project outline could not be created. Please try again.",
+        },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json(
+      {
+        project,
+        chapters: savedChapters,
+        message: "Project and chapter outline created successfully.",
+      },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("Projects POST error:", error);
 
