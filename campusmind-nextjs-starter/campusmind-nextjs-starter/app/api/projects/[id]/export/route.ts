@@ -8,6 +8,7 @@ import {
   TextRun,
   HeadingLevel,
   AlignmentType,
+  TableOfContents,
 } from "docx";
 
 export const runtime = "nodejs";
@@ -44,7 +45,8 @@ function htmlToParagraphs(html: string): Paragraph[] {
 
   let runs: TextRun[] = [];
   let style: TextStyle = {};
-  let alignment: (typeof AlignmentType)[keyof typeof AlignmentType] = AlignmentType.LEFT;
+  let alignment: (typeof AlignmentType)[keyof typeof AlignmentType] =
+    AlignmentType.LEFT;
   let paragraphType: "normal" | "h1" | "h2" | "h3" = "normal";
   let listType: "none" | "bullet" | "number" = "none";
   let listCounter = 0;
@@ -65,9 +67,7 @@ function htmlToParagraphs(html: string): Paragraph[] {
   }
 
   function flush() {
-    const hasContent = runs.length > 0;
-
-    if (hasContent) {
+    if (runs.length > 0) {
       let children = [...runs];
 
       if (listType === "bullet") {
@@ -88,11 +88,11 @@ function htmlToParagraphs(html: string): Paragraph[] {
           children,
           heading:
             paragraphType === "h1"
-              ? HeadingLevel.HEADING_1
+              ? HeadingLevel.HEADING_2
               : paragraphType === "h2"
-                ? HeadingLevel.HEADING_2
+                ? HeadingLevel.HEADING_3
                 : paragraphType === "h3"
-                  ? HeadingLevel.HEADING_3
+                  ? HeadingLevel.HEADING_4
                   : undefined,
           alignment,
           spacing: {
@@ -130,7 +130,9 @@ function htmlToParagraphs(html: string): Paragraph[] {
       style.underline = !closing;
     }
 
-    if (["p", "h1", "h2", "h3", "li", "blockquote"].includes(tag)) {
+    if (
+      ["p", "h1", "h2", "h3", "li", "blockquote"].includes(tag)
+    ) {
       if (closing) {
         flush();
       } else {
@@ -139,6 +141,7 @@ function htmlToParagraphs(html: string): Paragraph[] {
         if (tag === "h1") paragraphType = "h1";
         if (tag === "h2") paragraphType = "h2";
         if (tag === "h3") paragraphType = "h3";
+
         if (tag === "blockquote") {
           alignment = AlignmentType.LEFT;
         }
@@ -161,7 +164,9 @@ function htmlToParagraphs(html: string): Paragraph[] {
     }
 
     if (tag === "p" && !closing) {
-      const align = token.match(/text-align\s*:\s*(left|center|right|justify)/i)?.[1];
+      const align = token.match(
+        /text-align\s*:\s*(left|center|right|justify)/i
+      )?.[1];
 
       if (align === "center") alignment = AlignmentType.CENTER;
       if (align === "right") alignment = AlignmentType.RIGHT;
@@ -175,11 +180,13 @@ function htmlToParagraphs(html: string): Paragraph[] {
 }
 
 function safeFilename(value: string) {
-  return value
-    .replace(/[^a-z0-9-_ ]/gi, "")
-    .trim()
-    .replace(/\s+/g, "-")
-    .toLowerCase() || "campusmind-project";
+  return (
+    value
+      .replace(/[^a-z0-9-_ ]/gi, "")
+      .trim()
+      .replace(/\s+/g, "-")
+      .toLowerCase() || "campusmind-project"
+  );
 }
 
 export async function GET(
@@ -248,7 +255,7 @@ export async function GET(
 
     const selectedChapters = chapters as Chapter[];
 
-    const documentChildren: Paragraph[] = [];
+    const documentChildren: (Paragraph | TableOfContents)[] = [];
 
     if (!chapterId) {
       documentChildren.push(
@@ -277,6 +284,19 @@ export async function GET(
           spacing: { after: 200 },
         }),
 
+        // Start the Table of Contents on a new page.
+        new Paragraph({
+          text: "",
+          pageBreakBefore: true,
+        }),
+
+        // Automatically generated Word Table of Contents.
+        new TableOfContents("TABLE OF CONTENTS", {
+          hyperlink: true,
+          headingStyleRange: "1-4",
+        }),
+
+        // Start the first chapter on a new page.
         new Paragraph({
           text: "",
           pageBreakBefore: true,
@@ -287,11 +307,15 @@ export async function GET(
     for (const chapter of selectedChapters) {
       documentChildren.push(
         new Paragraph({
-          text: `CHAPTER ${chapter.chapter_number}`,
-          heading: HeadingLevel.HEADING_1,
-          pageBreakBefore: true,
+          children: [
+            new TextRun({
+              text: `CHAPTER ${chapter.chapter_number}`,
+              bold: true,
+            }),
+          ],
           alignment: AlignmentType.CENTER,
           spacing: { after: 250 },
+          pageBreakBefore: true,
         }),
 
         new Paragraph({
@@ -311,6 +335,12 @@ export async function GET(
       creator: "CampusMind",
       title: project.title,
       description: "Academic project document generated with CampusMind",
+
+      // Ask Word to generate/update the TOC and page numbers.
+      features: {
+        updateFields: true,
+      },
+
       sections: [
         {
           properties: {
@@ -347,7 +377,10 @@ export async function GET(
     console.error("Project Word export error:", error);
 
     return NextResponse.json(
-      { error: "Something went wrong while exporting the Word document." },
+      {
+        error:
+          "Something went wrong while exporting the Word document.",
+      },
       { status: 500 }
     );
   }
