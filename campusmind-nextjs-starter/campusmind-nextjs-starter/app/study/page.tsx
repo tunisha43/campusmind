@@ -549,15 +549,45 @@ export default function StudyPage() {
               </div>
             ) : (
               <div className="study-course-grid">
-                {courses.map((course) => (
-                  <div className="study-course-card" key={course.id}>
-                    <div className="study-course-card-top">
-                      <span className="study-course-code">
-                        {course.course_code}
-                      </span>
-
-                      <BookOpen size={19} />
-                    </div>
+                        {courses.map((course) => (
+                          <Link
+                            href={`/study/courses/${course.id}`}
+                            className="study-course-card"
+                            key={course.id}
+                          >
+                            <div className="study-course-card-top">
+                              <span className="study-course-code">
+                                {course.course_code}
+                              </span>
+                      
+                              <BookOpen size={19} />
+                            </div>
+                      
+                            <h3>{course.course_title}</h3>
+                      
+                            {course.lecturer && (
+                              <p className="study-course-lecturer">
+                                Lecturer: {course.lecturer}
+                              </p>
+                            )}
+                      
+                            <div className="study-course-details">
+                              {course.credit_unit && (
+                                <span>{course.credit_unit} credit units</span>
+                              )}
+                      
+                              {course.semester && (
+                                <span>{course.semester}</span>
+                              )}
+                            </div>
+                      
+                            <div className="study-course-footer">
+                              <span>Manage course topics</span>
+                              <ChevronRight size={17} />
+                            </div>
+                          </Link>
+                        ))}
+                      </div>
 
                     <h3>{course.course_title}</h3>
 
@@ -963,6 +993,19 @@ export default function StudyPage() {
           .study-next-panel {
             padding: 18px;
           }
+        }
+
+        .study-course-card {
+          display: block;
+          text-decoration: none;
+          color: inherit;
+          cursor: pointer;
+          transition: border-color 0.2s ease, transform 0.2s ease;
+        }
+        
+        .study-course-card:hover {
+          border-color: #176b43;
+          transform: translateY(-2px);
         }
       `}</style>
     </div>
