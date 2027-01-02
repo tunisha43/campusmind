@@ -18,10 +18,9 @@ import {
   Sparkles,
   UserRound,
   X,
-  Trash2,
   Loader2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { createClient } from "../../lib/supabase/client";
 
 type AcademicProfile = {
@@ -115,7 +114,7 @@ export default function StudyPage() {
     window.location.href = "/";
   }
 
-  async function addCourse(event: React.FormEvent<HTMLFormElement>) {
+  async function addCourse(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     setError("");
@@ -157,7 +156,6 @@ export default function StudyPage() {
       setCreditUnit("");
       setShowForm(false);
       setSuccess("Course added successfully.");
-
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not add this course."
@@ -166,11 +164,6 @@ export default function StudyPage() {
       setSaving(false);
     }
   }
-
-  const schoolLine = [
-    academic?.department,
-    academic?.level,
-  ].filter(Boolean).join(" · ");
 
   const totalCredits = courses.reduce(
     (total, course) => total + (course.credit_unit || 0),
@@ -549,45 +542,19 @@ export default function StudyPage() {
               </div>
             ) : (
               <div className="study-course-grid">
-                        {courses.map((course) => (
-                          <Link
-                            href={`/study/courses/${course.id}`}
-                            className="study-course-card"
-                            key={course.id}
-                          >
-                            <div className="study-course-card-top">
-                              <span className="study-course-code">
-                                {course.course_code}
-                              </span>
-                      
-                              <BookOpen size={19} />
-                            </div>
-                      
-                            <h3>{course.course_title}</h3>
-                      
-                            {course.lecturer && (
-                              <p className="study-course-lecturer">
-                                Lecturer: {course.lecturer}
-                              </p>
-                            )}
-                      
-                            <div className="study-course-details">
-                              {course.credit_unit && (
-                                <span>{course.credit_unit} credit units</span>
-                              )}
-                      
-                              {course.semester && (
-                                <span>{course.semester}</span>
-                              )}
-                            </div>
-                      
-                            <div className="study-course-footer">
-                              <span>Manage course topics</span>
-                              <ChevronRight size={17} />
-                            </div>
-                          </Link>
-                        ))}
-                      </div>
+                {courses.map((course) => (
+                  <Link
+                    href={`/study/courses/${course.id}`}
+                    className="study-course-card"
+                    key={course.id}
+                  >
+                    <div className="study-course-card-top">
+                      <span className="study-course-code">
+                        {course.course_code}
+                      </span>
+
+                      <BookOpen size={19} />
+                    </div>
 
                     <h3>{course.course_title}</h3>
 
@@ -608,10 +575,10 @@ export default function StudyPage() {
                     </div>
 
                     <div className="study-course-footer">
-                      <span>Topics coming next</span>
+                      <span>Manage course topics</span>
                       <ChevronRight size={17} />
                     </div>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
@@ -862,11 +829,21 @@ export default function StudyPage() {
         }
 
         .study-course-card {
+          display: block;
+          min-width: 0;
+          padding: 19px;
           background: #fff;
           border: 1px solid #e9e3df;
           border-radius: 12px;
-          padding: 19px;
-          min-width: 0;
+          color: inherit;
+          text-decoration: none;
+          cursor: pointer;
+          transition: border-color 0.2s ease, transform 0.2s ease;
+        }
+
+        .study-course-card:hover {
+          border-color: #176b43;
+          transform: translateY(-2px);
         }
 
         .study-course-card-top {
@@ -993,19 +970,6 @@ export default function StudyPage() {
           .study-next-panel {
             padding: 18px;
           }
-        }
-
-        .study-course-card {
-          display: block;
-          text-decoration: none;
-          color: inherit;
-          cursor: pointer;
-          transition: border-color 0.2s ease, transform 0.2s ease;
-        }
-        
-        .study-course-card:hover {
-          border-color: #176b43;
-          transform: translateY(-2px);
         }
       `}</style>
     </div>
